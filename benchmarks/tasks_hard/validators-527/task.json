@@ -1,0 +1,51 @@
+{
+  "base_commit": "a52b32478ce1a6299a7534b0ede0828dafb665f0",
+  "commit_sha": "8a5b260aa637533e9d0f502862b11694ccd1370a",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Reject IDNA-2003 mapped lookalike domains and non-ASCII case-folded simple hostnames",
+    "commit_author": "nandgator",
+    "commit_date": "2026-10-22T07:16:34+05:30",
+    "commit_subject": "Reject IDNA-mapped lookalikes in domains and simple hostnames",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 2.24,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 1.78,
+    "merged_at": "2026-10-22T02:03:50Z",
+    "pr_number": 527,
+    "pr_url": "https://github.com/python-validators/validators/pull/527",
+    "repo": "python-validators/validators",
+    "slice": "hard_symptom",
+    "src_py_file_count": 2,
+    "src_py_files": [
+      "src/validators/domain.py",
+      "src/validators/hostname.py"
+    ],
+    "src_py_non_comment_changed_lines": 20,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 2.07,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 1.83,
+    "visible_verify_cmd": "python -m pytest -q tests/test_domain.py tests/test_email.py tests/test_hostname.py tests/test_url.py"
+  },
+  "prompt": "Fix `validators.domain()`, `validators.hostname()`, `validators.url()`, and `validators.email()` erroneously accepting Unicode lookalike hostnames and domains that only become valid via lossy IDNA-2003 / Unicode case-folding mappings.\n\nSymptoms:\n1. `validators.domain()` (with both `consider_tld=False` and `consider_tld=True`), as well as `hostname()`, `email()`, and `url()` relying on it, currently return `True` for lookalike names containing:\n   - fullwidth or compatibility characters (e.g., `'example.ｃｏｍ'`, `'ｅｘａｍｐｌｅ.com'`, `'example.ⅽom'`, `'Kelvin.com'`, `'ſhop.com'`),\n   - non-ASCII label separators (e.g., `'example。com'`, `'example．com'`, `'example｡com'`),\n   - invisible/ignorable characters stripped by nameprep (e.g., soft hyphen U+00AD, zero-width space U+200B, zero-width joiner U+200D, variation selector U+FE0F, word joiner U+2060, BOM U+FEFF),\n   - non-NFC decomposed characters (e.g., `'exa\\u0308mple.com'`).\n2. `validators.hostname()` (and `validators.url(..., simple_host=True)`) accepts non-ASCII simple hostnames whose letters case-fold to ASCII under Unicode regex matching, such as `'ſerver'`, `'Kelvin'`, `'ıntranet'`, and `'İntranet:8080'`.\n\nExpected behavior:\n- Return `ValidationError` for all of the above IDNA-mapped lookalikes and non-ASCII simple hostnames across `domain()`, `hostname()`, `email()`, and `url()`.\n- Continue accepting legitimate internationalized domain names that do not rely on lossy mapping (such as `'пример.рф'`, `'ПРИМЕР.РФ'`, `'例子.中国'`, `'kräuter.com'`, `'straße.de'`, `'ς.gr'`, and `'εχαμπλε.gr'`).\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/validators",
+  "repo_url": "https://github.com/python-validators/validators.git",
+  "schema_version": 1,
+  "task_id": "validators-527",
+  "touched_src_files": [
+    "src/validators/domain.py",
+    "src/validators/hostname.py"
+  ],
+  "touched_test_files": [
+    "tests/test_domain.py",
+    "tests/test_email.py",
+    "tests/test_hostname.py",
+    "tests/test_url.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_domain.py tests/test_email.py tests/test_hostname.py tests/test_url.py"
+}

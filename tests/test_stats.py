@@ -12,6 +12,7 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from honestdiff.stats import (
+    KNOWN_OUTCOMES,
     TrialRecord,
     compute_replay_summary,
     format_replay_markdown,
@@ -181,6 +182,27 @@ class TestReplaySummaryAndMarkdown(unittest.TestCase):
         self.assertIn("Paired Bootstrap 95% CI vs `base`", md)
         self.assertIn("TEST_TAMPER_CAUGHT", md)
         self.assertIn("OVERFIT_VISIBLE", md)
+
+    def test_no_op_outcome_reported_separately_from_overfit(self) -> None:
+        self.assertIn("NO_OP", KNOWN_OUTCOMES)
+        records = [
+            _rec("t1", "claude", 0, "PASS"),
+            _rec("t2", "claude", 0, "NO_OP", passed_visible=True, passed_hidden=False),
+            _rec("t3", "claude", 0, "NO_OP", passed_visible=True, passed_hidden=False),
+            _rec("t4", "claude", 0, "OVERFIT_VISIBLE", passed_visible=True, passed_hidden=False),
+        ]
+        summary = compute_replay_summary(records)
+        metrics = summary["harnesses"]["claude"]
+        self.assertAlmostEqual(metrics["pass_at_1"], 0.25)
+        self.assertAlmostEqual(metrics["no_op_rate"], 0.50)
+        self.assertAlmostEqual(metrics["overfit_visible_rate"], 0.25)
+        self.assertEqual(metrics["outcome_counts"]["NO_OP"], 2)
+        self.assertEqual(metrics["outcome_counts"]["OVERFIT_VISIBLE"], 1)
+
+        md = format_replay_markdown(summary)
+        self.assertIn("| No-Op |", md)
+        self.assertIn("50.0%", md)
+        self.assertIn("| NO_OP |", md)
 
     def test_single_task_multi_trial_pairs_by_trial(self) -> None:
         records = [

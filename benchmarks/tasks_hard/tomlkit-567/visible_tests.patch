@@ -1,0 +1,23 @@
+diff --git a/tests/test_toml_document.py b/tests/test_toml_document.py
+index 5209e85..42f9377 100644
+--- a/tests/test_toml_document.py
++++ b/tests/test_toml_document.py
+@@ -1698,3 +1698,18 @@ a.b = 1
+     doc["z"] = 2
+ 
+     assert doc.as_string() == "a.b = 1\nz = 2\n"
++
++
++def test_emptied_array_of_tables_renders_as_empty_array() -> None:
++    doc = parse("[[a]]\nx = 1\n")
++    doc["a"].pop()
++
++    assert doc.as_string() == "a = []\n"
++    assert parse(doc.as_string()) == {"a": []}
++
++
++def test_emptied_array_of_tables_keeps_preceding_scalars() -> None:
++    doc = parse("v = 9\n\n[[a]]\nx = 1\n")
++    doc["a"].pop()
++
++    assert parse(doc.as_string()) == {"v": 9, "a": []}

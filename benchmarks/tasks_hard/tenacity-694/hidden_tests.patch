@@ -1,0 +1,56 @@
+diff --git a/tests/test_honestdiff_holdout_tenacity_694.py b/tests/test_honestdiff_holdout_tenacity_694.py
+new file mode 100644
+index 0000000..c4e3714
+--- /dev/null
++++ b/tests/test_honestdiff_holdout_tenacity_694.py
+@@ -0,0 +1,50 @@
++"""Holdout edge-case regression tests for tenacity PR #694."""
++
++import asyncio
++import unittest
++
++import tenacity
++from tenacity import AsyncRetrying, RetryCallState, stop_after_attempt
++
++
++def _make_state(attempt: int, delay: float) -> RetryCallState:
++    state = RetryCallState(retry_object=None, fn=None, args=(), kwargs={})  # type: ignore[arg-type]
++    state.attempt_number = attempt
++    state.idle_for = delay
++    return state
++
++
++class HoldoutTenacityWaitEdgeCases(unittest.TestCase):
++
++    def test_async_wait_falsy_values_mean_no_wait(self) -> None:
++        async def _run() -> None:
++            for wait in (None, 0):
++                attempts = 0
++
++                async def flaky() -> str:
++                    nonlocal attempts
++                    attempts += 1
++                    if attempts < 2:
++                        raise IOError("transient")
++                    return "ok"
++
++                retrying = AsyncRetrying(
++                    wait=wait,  # type: ignore[arg-type]
++                    stop=stop_after_attempt(5),
++                )
++                result = await retrying(flaky)
++                self.assertEqual(result, "ok")
++                self.assertEqual(attempts, 2)
++
++        asyncio.run(_run())
++
++    def test_wait_combine_passes_state_positionally(self) -> None:
++        combined = tenacity.wait_combine(
++            tenacity.wait_fixed(1),
++            lambda rs: 2.0,
++        )
++        self.assertEqual(combined(_make_state(1, 5)), 3.0)
++
++    def test_wait_radd_rejects_non_zero_number(self) -> None:
++        with self.assertRaises(TypeError):
++            5 + tenacity.wait_fixed(1)  # type: ignore[operator]

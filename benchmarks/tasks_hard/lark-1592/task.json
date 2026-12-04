@@ -1,0 +1,48 @@
+{
+  "base_commit": "49def876c5efa3fe9fe13185c111ce26a81171f7",
+  "commit_sha": "f65f88e3a9cf338af45c275dcbd76881ce5d6f34",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix Lark.scan() skipping start tokens inside %ignore spans and reporting wrong match ranges",
+    "commit_author": "Erez Shinan",
+    "commit_date": "2026-06-25T23:19:00+02:00",
+    "commit_subject": "scan(): search start terminals directly so ignored spans aren't skipped",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.79,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.6,
+    "merged_at": "2026-07-18T16:11:47Z",
+    "pr_number": 1592,
+    "pr_url": "https://github.com/lark-parser/lark/pull/1592",
+    "repo": "lark-parser/lark",
+    "slice": "hard_symptom",
+    "src_py_file_count": 2,
+    "src_py_files": [
+      "lark/lexer.py",
+      "lark/parser_frontends.py"
+    ],
+    "src_py_non_comment_changed_lines": 42,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.97,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.67,
+    "visible_verify_cmd": "python -m unittest tests/test_scan.py"
+  },
+  "prompt": "Fix `Lark.scan()` missing valid matches and misreporting match ranges when ignored patterns overlap with valid start tokens.\n\nSymptoms:\n1. Given a grammar with `start: \"a\"` and `%ignore /x+a/` (using `parser='lalr'`), calling `parser.scan(\"xxa a\")` skips over the `'a'` inside `\"xxa\"` and only yields `[(4, 5)]` instead of `[(2, 3), (4, 5)]`.\n2. Given a grammar with `start: A? C`, `A: \"a\"`, `C: \"c\"`, and `%ignore /ab/` (using `parser='lalr'`), calling `parser.scan(\"abc\")` does not report the match range as `[(2, 3)]` covering only the non-ignored parse result.\n\nExpected behavior:\n- Scanning should find valid start terminals even when they occur inside an ignored regex span, rather than skipping the entire ignored span.\n- Each yielded match's `.range` must describe the span of the actual non-ignored parse result.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/lark",
+  "repo_url": "https://github.com/lark-parser/lark.git",
+  "schema_version": 1,
+  "task_id": "lark-1592",
+  "touched_src_files": [
+    "lark/lexer.py",
+    "lark/parser_frontends.py"
+  ],
+  "touched_test_files": [
+    "tests/test_scan.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_scan.py"
+}

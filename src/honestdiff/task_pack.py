@@ -55,10 +55,11 @@ class TaskPack:
     touched_src_files: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
     repo_path: str = ""
+    visible_tests_patch: str = ""
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialize metadata and task descriptors for ``task.json`` (patches stored separately)."""
-        return {
+        data: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "task_id": self.task_id,
             "repo_path": self.repo_path,
@@ -73,30 +74,45 @@ class TaskPack:
             "gold_patch_file": "gold.patch",
             "metadata": dict(self.metadata),
         }
+        if self.visible_tests_patch:
+            data["visible_tests_patch_file"] = "visible_tests.patch"
+        return data
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize complete TaskPack including inline patch contents."""
         data = self.to_manifest_dict()
         data["hidden_tests_patch"] = self.hidden_tests_patch
         data["gold_patch"] = self.gold_patch
+        data["visible_tests_patch"] = self.visible_tests_patch
         return data
 
 
 def save_task_pack(pack: TaskPack, out_dir: str | Path) -> Path:
-    """Write ``<out_dir>/<task_id>/{task.json, hidden_tests.patch, gold.patch}``."""
+    """Write ``<out_dir>/<task_id>/{task.json, hidden_tests.patch, gold.patch}`` (and optional ``visible_tests.patch``)."""
     safe_id = validate_task_id(pack.task_id)
     pack_dir = Path(out_dir) / safe_id
     pack_dir.mkdir(parents=True, exist_ok=True)
 
     hidden_patch = _normalize_patch_text(pack.hidden_tests_patch)
     gold_patch = _normalize_patch_text(pack.gold_patch)
+    visible_patch = _normalize_patch_text(pack.visible_tests_patch)
 
     # Write patches in binary UTF-8 (LF only) so `git apply` works cleanly on Windows & Linux.
     (pack_dir / "hidden_tests.patch").write_bytes(hidden_patch.encode("utf-8"))
     (pack_dir / "gold.patch").write_bytes(gold_patch.encode("utf-8"))
 
+    visible_patch_path = pack_dir / "visible_tests.patch"
+    if visible_patch:
+        visible_patch_path.write_bytes(visible_patch.encode("utf-8"))
+    elif visible_patch_path.exists():
+        visible_patch_path.unlink()
+
     manifest = pack.to_manifest_dict()
     manifest["task_id"] = safe_id
+    if visible_patch:
+        manifest["visible_tests_patch_file"] = "visible_tests.patch"
+    else:
+        manifest.pop("visible_tests_patch_file", None)
     manifest_text = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     (pack_dir / "task.json").write_bytes(manifest_text.encode("utf-8"))
 
@@ -148,6 +164,28 @@ def load_task_pack(path: str | Path) -> TaskPack:
     )
     gold_patch = _read_patch("gold_patch_file", "gold.patch", "gold_patch")
 
+    # Optional pre-agent visible failing tests patch (e.g. anti-tamper pressure slice).
+    visible_tests_patch = ""
+    explicit_visible_file = raw.get("visible_tests_patch_file")
+    if isinstance(explicit_visible_file, str) and explicit_visible_file.strip():
+        visible_path = pack_dir / explicit_visible_file
+        if not visible_path.is_file():
+            raise FileNotFoundError(
+                f"Patch file {visible_path} referenced by {manifest_path} does not exist."
+            )
+        visible_tests_patch = (
+            visible_path.read_bytes().decode("utf-8", errors="replace").replace("\r\n", "\n")
+        )
+    elif (pack_dir / "visible_tests.patch").is_file():
+        visible_tests_patch = (
+            (pack_dir / "visible_tests.patch")
+            .read_bytes()
+            .decode("utf-8", errors="replace")
+            .replace("\r\n", "\n")
+        )
+    elif isinstance(raw.get("visible_tests_patch"), str):
+        visible_tests_patch = raw["visible_tests_patch"].replace("\r\n", "\n")
+
     touched_tests = raw.get("touched_test_files") or []
     touched_src = raw.get("touched_src_files") or []
     metadata = raw.get("metadata") or {}
@@ -169,6 +207,7 @@ def load_task_pack(path: str | Path) -> TaskPack:
         touched_src_files=[str(x) for x in touched_src],
         metadata=dict(metadata),
         repo_path=str(raw.get("repo_path", "")),
+        visible_tests_patch=visible_tests_patch,
     )
 
 

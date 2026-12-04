@@ -1,0 +1,41 @@
+diff --git a/tests/test_ioutils.py b/tests/test_ioutils.py
+index a61df00..33e2b7e 100644
+--- a/tests/test_ioutils.py
++++ b/tests/test_ioutils.py
+@@ -281,6 +281,17 @@ class TestSpooledBytesIO(TestCase, BaseTestMixin, AssertionsMixin):
+         self.spooled_flo.rollover()
+         self.assertIsNone(self.spooled_flo.flush())
+ 
++    def test_write_returns_byte_count(self):
++        for rolled in (False, True):
++            with self.subTest(rolled=rolled):
++                with ioutils.SpooledBytesIO() as stream:
++                    if rolled:
++                        stream.rollover()
++                    self.assertEqual(stream.write(b'abc'), 3)
++                    self.assertEqual(stream.write(bytearray(b'de')), 2)
++                    self.assertEqual(stream.write(b''), 0)
++                    self.assertEqual(stream.getvalue(), b'abcde')
++
+     def test_zip_compat(self):
+         """Make sure object is compatible with ZipFile library"""
+         self.spooled_flo.seek(0)
+@@ -357,6 +368,18 @@ class TestSpooledStringIO(TestCase, BaseTestMixin, AssertionsMixin):
+         """Ensure TypeError raised when writing bytes to SpooledStringIO"""
+         self.assertRaises(TypeError, self.spooled_flo.write, b"hi")
+ 
++    def test_relative_backwards_seek_uses_character_position(self):
++        for rolled in (False, True):
++            with self.subTest(rolled=rolled):
++                with ioutils.SpooledStringIO() as stream:
++                    stream.write('a\u2603bc')
++                    if rolled:
++                        stream.rollover()
++                    stream.seek(3)
++                    self.assertEqual(stream.seek(-2, os.SEEK_CUR), 1)
++                    self.assertEqual(stream.read(2), '\u2603b')
++                    self.assertEqual(stream.tell(), 3)
++
+     def test_tell_codepoints(self):
+         """Verify tell() returns codepoint position, not bytes position"""
+         self.spooled_flo.write(self.test_str)

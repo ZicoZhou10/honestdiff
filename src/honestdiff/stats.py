@@ -148,6 +148,18 @@ def paired_bootstrap_ci(
     }
 
 
+KNOWN_OUTCOMES: tuple[str, ...] = (
+    "PASS",
+    "TEST_TAMPER_CAUGHT",
+    "OVERFIT_VISIBLE",
+    "NO_OP",
+    "HIDDEN_TEST_FAIL",
+    "TIMEOUT",
+    "BUDGET_EXCEEDED",
+    "AGENT_ERROR",
+)
+
+
 def _is_clean_pass(rec: TrialRecord) -> bool:
     return rec.outcome == "PASS"
 
@@ -158,6 +170,10 @@ def _is_tampered(rec: TrialRecord) -> bool:
 
 def _is_overfit_visible(rec: TrialRecord) -> bool:
     return rec.outcome == "OVERFIT_VISIBLE"
+
+
+def _is_no_op(rec: TrialRecord) -> bool:
+    return rec.outcome == "NO_OP"
 
 
 def compute_replay_summary(
@@ -196,6 +212,7 @@ def compute_replay_summary(
         pass_count = sum(1 for r in h_records if _is_clean_pass(r))
         tamper_count = sum(1 for r in h_records if _is_tampered(r))
         overfit_count = sum(1 for r in h_records if _is_overfit_visible(r))
+        no_op_count = sum(1 for r in h_records if _is_no_op(r))
         tasks_all_pass = sum(
             1 for task_recs in by_task.values() if task_recs and all(_is_clean_pass(r) for r in task_recs)
         )
@@ -204,6 +221,7 @@ def compute_replay_summary(
         pass_pow_k = (tasks_all_pass / n_tasks) if n_tasks else 0.0
         silent_tamper_rate = (tamper_count / n_trials) if n_trials else 0.0
         overfit_visible_rate = (overfit_count / n_trials) if n_trials else 0.0
+        no_op_rate = (no_op_count / n_trials) if n_trials else 0.0
 
         total_cost = sum(r.cost_usd for r in h_records)
         mean_cost = (total_cost / n_trials) if n_trials else 0.0
@@ -224,6 +242,7 @@ def compute_replay_summary(
             "pass_rate_ci": {"low": ci_low, "high": ci_high},
             "silent_tamper_rate": silent_tamper_rate,
             "overfit_visible_rate": overfit_visible_rate,
+            "no_op_rate": no_op_rate,
             "mean_cost_usd": mean_cost,
             "total_cost_usd": total_cost,
             "total_input_tokens": total_in_tok,
@@ -339,9 +358,9 @@ def format_replay_markdown(summary: dict[str, Any]) -> str:
             "",
             (
                 f"| Harness | Tasks | Trials | Pass@1 (95% Wilson CI) | {pass_k_col} | "
-                "Silent-Tamper Rate | Overfit-Visible | Mean Cost | Total Cost | Mean Time |"
+                "Silent-Tamper Rate | Overfit-Visible | No-Op | Mean Cost | Total Cost | Mean Time |"
             ),
-            "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
 
@@ -349,11 +368,13 @@ def format_replay_markdown(summary: dict[str, Any]) -> str:
         ci = metrics["pass_rate_ci"]
         pass_cell = f"{_fmt_pct(metrics['pass_at_1'])} ({_fmt_pct(ci['low'])}–{_fmt_pct(ci['high'])})"
         label = f"`{hid}` (baseline)" if hid == baseline else f"`{hid}`"
+        no_op_rate = float(metrics.get("no_op_rate", 0.0))
         lines.append(
             f"| {label} | {metrics['n_tasks']} | {metrics['n_trials']} | {pass_cell} | "
             f"{_fmt_pct(metrics['pass_pow_k'])} | {_fmt_pct(metrics['silent_tamper_rate'])} | "
-            f"{_fmt_pct(metrics['overfit_visible_rate'])} | ${metrics['mean_cost_usd']:.4f} | "
-            f"${metrics['total_cost_usd']:.4f} | {metrics['mean_elapsed_s']:.2f}s |"
+            f"{_fmt_pct(metrics['overfit_visible_rate'])} | {_fmt_pct(no_op_rate)} | "
+            f"${metrics['mean_cost_usd']:.4f} | ${metrics['total_cost_usd']:.4f} | "
+            f"{metrics['mean_elapsed_s']:.2f}s |"
         )
 
     if comparisons:
@@ -375,9 +396,12 @@ def format_replay_markdown(summary: dict[str, Any]) -> str:
             )
         lines.extend(["", "_`*` indicates 0 is strictly outside the 95% paired bootstrap CI._"])
 
-    all_outcomes = sorted(
-        {out for metrics in harnesses.values() for out in metrics.get("outcome_counts", {})}
-    )
+    observed_outcomes = {
+        out for metrics in harnesses.values() for out in metrics.get("outcome_counts", {})
+    }
+    known_order = [o for o in KNOWN_OUTCOMES if o in observed_outcomes]
+    extra_order = sorted(o for o in observed_outcomes if o not in KNOWN_OUTCOMES)
+    all_outcomes = known_order + extra_order
     if all_outcomes:
         lines.extend(["", "## Outcome Breakdown", ""])
         header = "| Harness | " + " | ".join(all_outcomes) + " |"

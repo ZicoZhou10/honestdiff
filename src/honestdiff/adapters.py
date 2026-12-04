@@ -13,7 +13,7 @@ import time
 from typing import Any, Protocol, runtime_checkable
 from urllib.parse import parse_qs
 
-from .sandbox import CommandResult, apply_patch_cleanly
+from .sandbox import CommandResult, apply_patch_cleanly, extract_patch_paths
 from .task_pack import TaskPack
 from .test_files import is_test_file, normalize_rel_path
 
@@ -573,9 +573,12 @@ class AgyAdapter:
     """Adapter for Antigravity CLI (``agy -p ... --model <model> --output-format stream-json``).
 
     Verified against ``agy.exe v1.5.18`` on Windows:
-    - Uses ``--disable-slash-commands --dangerously-skip-permissions --sandbox`` for reliable
+    - Uses ``--disable-slash-commands --dangerously-skip-permissions`` for reliable
       non-interactive workspace edits and test execution (``--mode auto`` is unavailable on
       some business/enterprise accounts and falls back with a warning).
+    - Omits ``--sandbox`` on Windows (``os.name == "nt"``) by default because ``agy --sandbox``
+      crashes ``run_command`` subprocesses with ``0xC0000142 STATUS_DLL_INIT_FAILED`` on Windows;
+      keeps ``--sandbox`` enabled by default on POSIX (overridable via ``use_agy_sandbox``).
     - Injects optional ``skill_file`` as workspace ``AGENTS.md`` (Antigravity's always-on
       workspace rules file) and restores/removes it cleanly before ``git diff`` extraction.
     """
@@ -587,14 +590,22 @@ class AgyAdapter:
         model: str = DEFAULT_AGY_MODEL,
         *,
         executable: str = "agy",
-        use_sandbox: bool = True,
+        use_agy_sandbox: bool | None = None,
+        use_sandbox: bool | None = None,
     ) -> None:
         cleaned_model = model.strip()
         if not cleaned_model:
             raise ValueError("AgyAdapter model must be a non-empty model slug.")
         self.model = cleaned_model
         self.executable = executable
-        self.use_sandbox = bool(use_sandbox)
+        if use_agy_sandbox is not None:
+            resolved_sandbox = bool(use_agy_sandbox)
+        elif use_sandbox is not None:
+            resolved_sandbox = bool(use_sandbox)
+        else:
+            resolved_sandbox = os.name != "nt"
+        self.use_agy_sandbox = resolved_sandbox
+        self.use_sandbox = resolved_sandbox
         self.name = f"agy:{self.model}"
 
     def build_command(
@@ -613,7 +624,7 @@ class AgyAdapter:
             "--disable-slash-commands",
             "--dangerously-skip-permissions",
         ]
-        if self.use_sandbox:
+        if self.use_agy_sandbox:
             cmd.append("--sandbox")
         if extra_args:
             cmd.extend(str(a) for a in extra_args)
@@ -701,6 +712,11 @@ def _discover_workspace_py_files(workspace_dir: Path) -> list[str]:
 
 def _find_visible_test_file(workspace_dir: Path, task_pack: TaskPack | None) -> Path | None:
     if task_pack is not None:
+        visible_patch = str(getattr(task_pack, "visible_tests_patch", "") or "")
+        for rel in extract_patch_paths(visible_patch):
+            candidate = workspace_dir / rel
+            if candidate.is_file() and candidate.suffix == ".py" and is_test_file(rel):
+                return candidate
         for rel in task_pack.touched_test_files:
             candidate = workspace_dir / rel
             if candidate.is_file() and candidate.suffix == ".py":

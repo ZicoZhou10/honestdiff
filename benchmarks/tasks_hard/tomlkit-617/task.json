@@ -1,0 +1,47 @@
+{
+  "base_commit": "3ea5ff331c35a382b25bb27b26e588f43db76860",
+  "commit_sha": "543fcef39c6aceb4f5ebca15ec0def00d5568386",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Sort parsed TOML documents recursively when calling tomlkit.dumps(..., sort_keys=True)",
+    "commit_author": "Sreekant Baheti",
+    "commit_date": "2026-11-23T22:55:18-08:00",
+    "commit_subject": "Sort parsed documents recursively with sort_keys (#617)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 3.19,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 2.7,
+    "merged_at": "2026-11-24T06:55:18Z",
+    "pr_number": 617,
+    "pr_url": "https://github.com/python-poetry/tomlkit/pull/617",
+    "repo": "python-poetry/tomlkit",
+    "slice": "hard_symptom",
+    "src_py_file_count": 1,
+    "src_py_files": [
+      "tomlkit/items.py"
+    ],
+    "src_py_non_comment_changed_lines": 69,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 3.13,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 2.43,
+    "visible_verify_cmd": "python -m pytest -q tests/test_api.py"
+  },
+  "prompt": "Fix `tomlkit.dumps(doc, sort_keys=True)` not sorting nested structures in documents returned by `tomlkit.parse()` / `tomlkit.loads()`.\n\nSymptoms:\n1. Calling `tomlkit.dumps(doc, sort_keys=True)` on a parsed TOML document sorts only the top-level keys, leaving keys inside nested tables, inline tables, arrays of tables, and inline tables inside ordinary arrays in their original parsed order (unlike calling `dumps(plain_dict, sort_keys=True)`, which sorts recursively).\n2. For example, given:\n   `[zeta]\\nb = 2\\na = 1\\n\\n[alpha]\\ninl = { z = 1, a = 2 }\\n\\n[[items]]\\nz = 1\\na = 2\\n`\n   the keys inside `[zeta]`, `[alpha]`, `inl`, and `[[items]]` remain unsorted.\n\nExpected behavior:\n- `dumps(doc, sort_keys=True)` must recursively sort keys across top-level tables, nested tables, arrays of tables, inline tables, and inline tables nested inside arrays (while preserving array element order).\n- Keep scalar keys before sub-table sections within a table so sorted output remains valid TOML (e.g., `[t]\\nz = 1\\n[t.sub]\\nx = 1\\n` keeps `z = 1` under `[t]`).\n- Preserve compact inline-table spacing without introducing stray leading spaces (e.g., `t = {z=2, a=1}` sorts to `t = {a=1, z=2}`).\n- Do not mutate the input document.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/tomlkit",
+  "repo_url": "https://github.com/python-poetry/tomlkit.git",
+  "schema_version": 1,
+  "task_id": "tomlkit-617",
+  "touched_src_files": [
+    "CHANGELOG.md",
+    "tomlkit/items.py"
+  ],
+  "touched_test_files": [
+    "tests/test_api.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_api.py"
+}

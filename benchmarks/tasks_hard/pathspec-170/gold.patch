@@ -1,0 +1,127 @@
+diff --git a/CHANGES_1.in.rst b/CHANGES_1.in.rst
+index 13f12b4..9da2b23 100644
+--- a/CHANGES_1.in.rst
++++ b/CHANGES_1.in.rst
+@@ -21,6 +21,7 @@ New features:
+ 
+ Bug fixes:
+ 
++- Match escaped internal path separators in gitignore patterns without treating them as trailing backslashes.
+ - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+ - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
+ - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
+diff --git a/pathspec/patterns/gitignore/base.py b/pathspec/patterns/gitignore/base.py
+index 3b1a0ec..cde1dd7 100644
+--- a/pathspec/patterns/gitignore/base.py
++++ b/pathspec/patterns/gitignore/base.py
+@@ -84,6 +84,13 @@ def _collapse_star_runs(segments: list[str]) -> list[str]:
+ 	]
+ 
+ 
++def _ends_with_escape(pattern: str) -> bool:
++	"""
++	Return whether *pattern* ends with an unpaired backslash.
++	"""
++	return (len(pattern) - len(pattern.rstrip('\\'))) % 2 == 1
++
++
+ def _strip_trailing_ws(pattern: str) -> str:
+ 	"""
+ 	Strip trailing spaces and line endings from the pattern while considering
+@@ -235,6 +242,26 @@ class _GitIgnoreBasePattern(RegexPattern):
+ 		else:
+ 			return out_string  # type: ignore[return-value]
+ 
++	@classmethod
++	def _translate_segment(
++		cls,
++		pattern: str,
++		errors: Literal['literal', 'raise'],
++		has_separator: bool,
++	) -> str:
++		"""
++		Translate a segment, allowing a final backslash to escape the following
++		separator when *has_separator* is true.
++		"""
++		if has_separator and _ends_with_escape(pattern):
++			pattern = pattern[:-1]
++			if len(pattern) > 1 and pattern.count('*') == len(pattern):
++				# Git's globstar can cross directories before an escaped slash, but
++				# unlike "**/", that slash must still be matched.
++				return '(?s:.*)'
++
++		return cls._translate_segment_glob(pattern, errors)
++
+ 	@staticmethod
+ 	def _translate_segment_glob(
+ 		pattern: str,
+diff --git a/pathspec/patterns/gitignore/basic.py b/pathspec/patterns/gitignore/basic.py
+index 269d722..ce18caf 100644
+--- a/pathspec/patterns/gitignore/basic.py
++++ b/pathspec/patterns/gitignore/basic.py
+@@ -24,6 +24,7 @@ from .base import (
+ 	_RangeNotationError,
+ 	_TrailingBackslashError,
+ 	_collapse_star_runs,
++	_ends_with_escape,
+ 	_strip_trailing_ws)
+ 
+ 
+@@ -228,6 +229,13 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
+ 		# normalization.
+ 		is_dir_pattern = not orig_segs[-1]
+ 
++		if is_dir_pattern and _ends_with_escape(orig_segs[-2]):
++			# Git removes a terminal slash before matching, leaving an invalid
++			# trailing backslash when that slash was escaped.
++			if errors == 'raise':
++				raise GitIgnorePatternError(f"Invalid git pattern: {original_pattern!r}")
++			return (None, None)
++
+ 		if pattern_str == '/':
+ 			# EDGE CASE: A single slash ('/') is not addressed by the gitignore
+ 			# documentation. Git treats it as a no-op (does not match any files). The
+@@ -368,7 +376,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
+ 					# Match segment glob pattern.
+ 					# - EDGE CASE: The gitignore docs defer to *fnmatch(3)* which treats
+ 					#   invalid range notation as a literal.
+-					out_parts.append(cls._translate_segment_glob(seg, errors))
++					out_parts.append(cls._translate_segment(seg, errors, i < end))
+ 
+ 				if i == end:
+ 					if seg == '*':
+diff --git a/pathspec/patterns/gitignore/spec.py b/pathspec/patterns/gitignore/spec.py
+index 8eae04c..0bc41d2 100644
+--- a/pathspec/patterns/gitignore/spec.py
++++ b/pathspec/patterns/gitignore/spec.py
+@@ -26,6 +26,7 @@ from .base import (
+ 	_RangeNotationError,
+ 	_TrailingBackslashError,
+ 	_collapse_star_runs,
++	_ends_with_escape,
+ 	_strip_trailing_ws)
+ 
+ _DIR_MARK = 'ps_d'
+@@ -271,6 +272,13 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
+ 		# Check whether the pattern is specifically a directory pattern before
+ 		# normalization.
+ 		is_dir_pattern = not orig_segs[-1]
++		if is_dir_pattern and _ends_with_escape(orig_segs[-2]):
++			# Git removes a terminal slash before matching, leaving an invalid
++			# trailing backslash when that slash was escaped.
++			if errors == 'raise':
++				raise GitIgnorePatternError(f"Invalid git pattern: {original_pattern!r}")
++			return (None, None)
++
+ 		# A terminal directory globstar with a concrete prefix must consume a
+ 		# descendant segment before the directory marker. Keep this semantic bit
+ 		# separate from normalized segments, which collapse adjacent ``**``.
+@@ -418,7 +426,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
+ 				else:
+ 					# Match segment glob pattern.
+ 					# - EDGE CASE: Git discards patterns with invalid range notation.
+-					out_parts.append(cls._translate_segment_glob(seg, errors))
++					out_parts.append(cls._translate_segment(seg, errors, i < end))
+ 
+ 				if i == end:
+ 					# A pattern ending without a slash ('/') will match a file or a

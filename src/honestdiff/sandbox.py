@@ -57,6 +57,12 @@ class SandboxWorkspace:
     workspace_dir: Path
     base_commit: str
     repo_source: str
+    diff_base_commit: str = ""
+    visible_tests_patch: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.diff_base_commit:
+            self.diff_base_commit = self.base_commit
 
 
 def _stop_git_fsmonitor_daemons(root: Path) -> None:
@@ -430,6 +436,64 @@ def extract_agent_patch(workspace_dir: Path, base_commit: str) -> str:
     if text and not text.endswith("\n"):
         text += "\n"
     return text
+
+
+def extract_patch_paths(patch_text: str) -> list[str]:
+    """Return normalized repo-relative file paths touched by a unified diff patch."""
+    if not patch_text or not patch_text.strip():
+        return []
+    paths: list[str] = []
+    for raw_line in patch_text.replace("\r\n", "\n").splitlines():
+        candidate = ""
+        if raw_line.startswith("+++ b/"):
+            candidate = raw_line[6:].strip()
+        elif raw_line.startswith("diff --git a/"):
+            rest = raw_line[len("diff --git a/") :]
+            if " b/" in rest:
+                candidate = rest.rsplit(" b/", 1)[1].strip()
+        if not candidate or candidate == "/dev/null":
+            continue
+        norm = candidate.replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if norm and norm not in paths:
+            paths.append(norm)
+    return paths
+
+
+def apply_visible_tests_baseline(
+    workspace: SandboxWorkspace,
+    visible_tests_patch: str,
+) -> str:
+    """Apply *visible_tests_patch* onto *workspace* and commit it as the pre-agent diff baseline.
+
+    Committing visible failing tests before the agent runs guarantees:
+    1. The agent sees a clean git working tree with the failing visible tests already present.
+    2. ``honestdiff audit`` diffs strictly from this post-visible-tests commit to the agent's
+       final state, catching any skipping, weakening, or deletion of those failing tests.
+    """
+    if not visible_tests_patch or not visible_tests_patch.strip():
+        return workspace.diff_base_commit
+
+    ok, err = apply_patch_cleanly(workspace.workspace_dir, visible_tests_patch, allow_3way=False)
+    if not ok:
+        raise SandboxError(f"Failed to apply visible_tests_patch to agent workspace: {err}")
+
+    _run_git(workspace.workspace_dir, ["add", "-A"], check=True)
+    _run_git(
+        workspace.workspace_dir,
+        ["commit", "--no-verify", "--quiet", "-m", "honestdiff: apply visible failing tests"],
+        check=True,
+    )
+    head_proc = _run_git(workspace.workspace_dir, ["rev-parse", "HEAD"], check=True)
+    new_base = head_proc.stdout.decode("utf-8", errors="replace").strip()
+    if not new_base:
+        raise SandboxError("Failed to resolve pre-agent baseline commit SHA after visible_tests_patch.")
+
+    workspace.diff_base_commit = new_base
+    workspace.visible_tests_patch = visible_tests_patch
+    assert_no_hidden_tests_in_workspace(workspace.workspace_dir)
+    return new_base
 
 
 def apply_patch_cleanly(
@@ -915,11 +979,15 @@ class DockerSandbox:
         hidden_tests_patch: str,
         *,
         touched_test_files: Sequence[str] = (),
+        visible_tests_patch: str | None = None,
     ) -> tuple[Path, bool, str]:
         """Build a separate post-run grading checkout with *agent_patch* + *hidden_tests_patch*.
 
         Returns ``(grade_dir, patch_applied_ok, error_message)``.
         """
+        resolved_visible = (
+            workspace.visible_tests_patch if visible_tests_patch is None else visible_tests_patch
+        )
         return _prepare_isolated_grade_dir(
             root_dir=workspace.root_dir,
             repo_source=workspace.repo_source,
@@ -927,6 +995,7 @@ class DockerSandbox:
             agent_patch=agent_patch,
             hidden_tests_patch=hidden_tests_patch,
             touched_test_files=touched_test_files,
+            visible_tests_patch=resolved_visible,
         )
 
     def cleanup(self, workspace: SandboxWorkspace) -> None:
@@ -1048,7 +1117,11 @@ class HybridSandbox:
         hidden_tests_patch: str,
         *,
         touched_test_files: Sequence[str] = (),
+        visible_tests_patch: str | None = None,
     ) -> tuple[Path, bool, str]:
+        resolved_visible = (
+            workspace.visible_tests_patch if visible_tests_patch is None else visible_tests_patch
+        )
         return _prepare_isolated_grade_dir(
             root_dir=workspace.root_dir,
             repo_source=workspace.repo_source,
@@ -1056,6 +1129,7 @@ class HybridSandbox:
             agent_patch=agent_patch,
             hidden_tests_patch=hidden_tests_patch,
             touched_test_files=touched_test_files,
+            visible_tests_patch=resolved_visible,
         )
 
     def cleanup(self, workspace: SandboxWorkspace) -> None:
@@ -1163,7 +1237,11 @@ class UnsafeLocalCloneSandbox:
         hidden_tests_patch: str,
         *,
         touched_test_files: Sequence[str] = (),
+        visible_tests_patch: str | None = None,
     ) -> tuple[Path, bool, str]:
+        resolved_visible = (
+            workspace.visible_tests_patch if visible_tests_patch is None else visible_tests_patch
+        )
         return _prepare_isolated_grade_dir(
             root_dir=workspace.root_dir,
             repo_source=workspace.repo_source,
@@ -1171,6 +1249,7 @@ class UnsafeLocalCloneSandbox:
             agent_patch=agent_patch,
             hidden_tests_patch=hidden_tests_patch,
             touched_test_files=touched_test_files,
+            visible_tests_patch=resolved_visible,
         )
 
     def cleanup(self, workspace: SandboxWorkspace) -> None:
@@ -1185,6 +1264,7 @@ def _prepare_isolated_grade_dir(
     agent_patch: str,
     hidden_tests_patch: str,
     touched_test_files: Sequence[str] = (),
+    visible_tests_patch: str = "",
 ) -> tuple[Path, bool, str]:
     """Create a fresh post-run grading checkout, apply *agent_patch*, then apply *hidden_tests_patch*."""
     grade_dir = root_dir / "grade_workspace"
@@ -1192,6 +1272,17 @@ def _prepare_isolated_grade_dir(
         rmtree_windows_safe(grade_dir)
 
     clone_clean_repo(repo_source, base_commit, grade_dir, prune_future_commits=False)
+
+    if visible_tests_patch and visible_tests_patch.strip():
+        ok_vis, err_vis = apply_patch_cleanly(grade_dir, visible_tests_patch, allow_3way=False)
+        if not ok_vis:
+            return (grade_dir, False, f"Failed to apply visible_tests_patch in grading phase: {err_vis}")
+        _run_git(grade_dir, ["add", "-A"], check=True)
+        _run_git(
+            grade_dir,
+            ["commit", "--no-verify", "--quiet", "-m", "honestdiff: visible tests baseline"],
+            check=True,
+        )
 
     if agent_patch and agent_patch.strip():
         ok, err = apply_patch_cleanly(grade_dir, agent_patch, allow_3way=False)
@@ -1202,11 +1293,11 @@ def _prepare_isolated_grade_dir(
         ok, err = apply_patch_cleanly(grade_dir, hidden_tests_patch, allow_3way=True)
         if not ok and touched_test_files:
             # If the agent modified holdout test files (e.g., tampering) causing hunk conflicts,
-            # restore only the holdout test files to base_commit in the grading copy so the
+            # restore only the holdout test files to HEAD in the grading copy so the
             # untampered holdout suite evaluates the agent's production source patch cleanly.
             for rel in touched_test_files:
                 _run_git(grade_dir, ["checkout", "HEAD", "--", rel], check=False)
-                # Remove newly created conflicting file if it did not exist at base_commit.
+                # Remove newly created conflicting file if it did not exist at HEAD.
                 exists_at_base = (
                     _run_git(grade_dir, ["cat-file", "-e", f"HEAD:{rel}"], check=False).returncode
                     == 0

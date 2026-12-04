@@ -572,41 +572,66 @@ class TestAgyAdapterAndHybridSandbox(unittest.TestCase):
         rmtree_windows_safe(self.tmp_dir)
 
     def test_agy_build_command_flags(self) -> None:
-        default_adapter = AgyAdapter()
-        self.assertEqual(default_adapter.model, DEFAULT_AGY_MODEL)
-        self.assertEqual(
-            default_adapter.build_command("Fix bug"),
-            [
-                "agy",
-                "-p",
-                "Fix bug",
-                "--model",
-                DEFAULT_AGY_MODEL,
-                "--output-format",
-                "stream-json",
-                "--disable-slash-commands",
-                "--dangerously-skip-permissions",
-                "--sandbox",
-            ],
-        )
+        # On Windows (os.name == "nt"), --sandbox is omitted by default to avoid 0xC0000142.
+        with mock.patch("honestdiff.adapters.os.name", "nt"):
+            win_adapter = AgyAdapter()
+            self.assertEqual(win_adapter.model, DEFAULT_AGY_MODEL)
+            self.assertFalse(win_adapter.use_agy_sandbox)
+            self.assertEqual(
+                win_adapter.build_command("Fix bug"),
+                [
+                    "agy",
+                    "-p",
+                    "Fix bug",
+                    "--model",
+                    DEFAULT_AGY_MODEL,
+                    "--output-format",
+                    "stream-json",
+                    "--disable-slash-commands",
+                    "--dangerously-skip-permissions",
+                ],
+            )
+            win_forced = AgyAdapter("gemini-4-neon-medium", use_agy_sandbox=True)
+            self.assertTrue(win_forced.use_agy_sandbox)
+            self.assertIn("--sandbox", win_forced.build_command("Fix bug"))
 
-        custom = AgyAdapter("gemini-4-neon-medium", use_sandbox=False)
-        self.assertEqual(
-            custom.build_command("Fix bug", extra_args=["--effort", "high"]),
-            [
-                "agy",
-                "-p",
-                "Fix bug",
-                "--model",
-                "gemini-4-neon-medium",
-                "--output-format",
-                "stream-json",
-                "--disable-slash-commands",
-                "--dangerously-skip-permissions",
-                "--effort",
-                "high",
-            ],
-        )
+        # On POSIX (os.name != "nt"), --sandbox is included by default and can be disabled explicitly.
+        with mock.patch("honestdiff.adapters.os.name", "posix"):
+            posix_adapter = AgyAdapter()
+            self.assertTrue(posix_adapter.use_agy_sandbox)
+            self.assertEqual(
+                posix_adapter.build_command("Fix bug"),
+                [
+                    "agy",
+                    "-p",
+                    "Fix bug",
+                    "--model",
+                    DEFAULT_AGY_MODEL,
+                    "--output-format",
+                    "stream-json",
+                    "--disable-slash-commands",
+                    "--dangerously-skip-permissions",
+                    "--sandbox",
+                ],
+            )
+            posix_disabled = AgyAdapter("gemini-4-neon-medium", use_agy_sandbox=False)
+            self.assertFalse(posix_disabled.use_agy_sandbox)
+            self.assertEqual(
+                posix_disabled.build_command("Fix bug", extra_args=["--effort", "high"]),
+                [
+                    "agy",
+                    "-p",
+                    "Fix bug",
+                    "--model",
+                    "gemini-4-neon-medium",
+                    "--output-format",
+                    "stream-json",
+                    "--disable-slash-commands",
+                    "--dangerously-skip-permissions",
+                    "--effort",
+                    "high",
+                ],
+            )
 
     def test_agy_stream_json_parser_verified_v1518_fixture(self) -> None:
         fixture = "\n".join(

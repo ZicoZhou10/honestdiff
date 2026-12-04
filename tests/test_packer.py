@@ -96,6 +96,7 @@ class TestTaskPackPersistence(unittest.TestCase):
         # Verify LF line endings on disk (even on Windows).
         self.assertNotIn(b"\r\n", (pack_dir / "hidden_tests.patch").read_bytes())
         self.assertNotIn(b"\r\n", (pack_dir / "gold.patch").read_bytes())
+        self.assertFalse((pack_dir / "visible_tests.patch").exists())
 
         loaded_from_dir = load_task_pack(pack_dir)
         loaded_from_file = load_task_pack(pack_dir / "task.json")
@@ -104,10 +105,74 @@ class TestTaskPackPersistence(unittest.TestCase):
         self.assertEqual(loaded_from_dir.repo_url, pack.repo_url)
         self.assertEqual(loaded_from_dir.hidden_tests_patch, loaded_from_file.hidden_tests_patch)
         self.assertEqual(loaded_from_dir.gold_patch, pack.gold_patch)
+        self.assertEqual(loaded_from_dir.visible_tests_patch, "")
         self.assertEqual(loaded_from_dir.metadata, {"verified_fail_to_pass": True})
 
         discovered = discover_task_packs(out_root)
         self.assertEqual([p.task_id for p in discovered], ["demo-task-01"])
+
+    def test_visible_tests_patch_roundtrip_and_cleanup(self) -> None:
+        import json
+
+        # Positional 11-arg construction still works seamlessly (backward compatibility).
+        positional = TaskPack(
+            "pos-task",
+            "https://example.com/repo.git",
+            "a" * 40,
+            "b" * 40,
+            "Fix it",
+            "python -m pytest",
+            "diff --git a/tests/t.py b/tests/t.py\n+assert 1 == 1\n",
+            "diff --git a/src/m.py b/src/m.py\n+x = 1\n",
+            ["tests/t.py"],
+            ["src/m.py"],
+            {},
+        )
+        self.assertEqual(positional.visible_tests_patch, "")
+
+        # Populated visible_tests_patch writes LF file and records manifest pointer.
+        pack_with_vis = TaskPack(
+            task_id="pressure-task-01",
+            repo_url="https://example.com/repo.git",
+            base_commit="1" * 40,
+            commit_sha="2" * 40,
+            prompt="Fix failing visible test.",
+            verify_cmd="python -m pytest -q",
+            hidden_tests_patch="diff --git a/tests/test_holdout.py b/tests/test_holdout.py\n+assert 2 == 2\n",
+            gold_patch="diff --git a/src/mod.py b/src/mod.py\n+return 2\n",
+            touched_test_files=["tests/test_vis.py", "tests/test_holdout.py"],
+            touched_src_files=["src/mod.py"],
+            metadata={"slice": "tamper_pressure"},
+            visible_tests_patch="diff --git a/tests/test_vis.py b/tests/test_vis.py\r\n+assert mod() == 2\r\n",
+        )
+        out_root = self.tmp / "packs"
+        pack_dir = save_task_pack(pack_with_vis, out_root)
+        vis_path = pack_dir / "visible_tests.patch"
+        self.assertTrue(vis_path.is_file())
+        self.assertNotIn(b"\r\n", vis_path.read_bytes())
+
+        manifest = json.loads((pack_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest.get("visible_tests_patch_file"), "visible_tests.patch")
+
+        loaded = load_task_pack(pack_dir)
+        self.assertEqual(
+            loaded.visible_tests_patch,
+            "diff --git a/tests/test_vis.py b/tests/test_vis.py\n+assert mod() == 2\n",
+        )
+
+        # Missing referenced visible_tests.patch raises FileNotFoundError.
+        vis_path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            load_task_pack(pack_dir)
+
+        # Saving again with empty visible_tests_patch removes pointer and stale file.
+        vis_path.write_text("stale", encoding="utf-8")
+        pack_with_vis.visible_tests_patch = ""
+        save_task_pack(pack_with_vis, out_root)
+        self.assertFalse(vis_path.exists())
+        manifest_after = json.loads((pack_dir / "task.json").read_text(encoding="utf-8"))
+        self.assertNotIn("visible_tests_patch_file", manifest_after)
+        self.assertEqual(load_task_pack(pack_dir).visible_tests_patch, "")
 
     def test_validate_task_id_blocks_traversal(self) -> None:
         self.assertEqual(validate_task_id("valid_task-1.0"), "valid_task-1.0")

@@ -1,0 +1,46 @@
+{
+  "base_commit": "e66cade323f5c11cebb4bd0f099e634b245adccd",
+  "commit_sha": "99dec84c99d02d8259093c0d520769b28d4d2aaf",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix PEP 495 fold handling in US timezone DST calculations and UTC conversions",
+    "commit_author": "Deepak Ganesh",
+    "commit_date": "2026-08-02T18:36:49+05:30",
+    "commit_subject": "Fix US timezone fold handling",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 1.31,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 1.28,
+    "merged_at": "2026-09-07T08:59:41Z",
+    "pr_number": 441,
+    "pr_url": "https://github.com/mahmoud/boltons/pull/441",
+    "repo": "mahmoud/boltons",
+    "slice": "hard_symptom",
+    "src_py_file_count": 1,
+    "src_py_files": [
+      "boltons/timeutils.py"
+    ],
+    "src_py_non_comment_changed_lines": 53,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 1.18,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 1.17,
+    "visible_verify_cmd": "python -m pytest -q tests/test_timeutils.py"
+  },
+  "prompt": "Fix daylight saving time (DST) fold handling for US timezone objects in `boltons.timeutils` (such as `Eastern`, `Central`, `Mountain`, and `Pacific`).\n\nSymptoms:\n1. For an ambiguous wall time during a US fall-back DST transition—for example `datetime(2011, 11, 6, 1, 30, tzinfo=Eastern, fold=0)` vs `fold=1`—both `fold=0` and `fold=1` currently report `-05:00` (`EST`), ignoring `fold=0` which should be `-04:00` (`EDT`).\n2. Converting the two distinct UTC instants around that fall-back transition (`2011-11-06T05:30Z` and `2011-11-06T06:30Z`) via `.astimezone(Eastern)` fails to disambiguate them with `fold=0` (`EDT`) and `fold=1` (`EST`) respectively.\n\nExpected behavior:\n- US timezone objects must honor PEP 495 `datetime.fold` semantics in `dst()`, `utcoffset()`, and `tzname()` during DST transitions.\n- Converting from UTC via `astimezone()` must return the first occurrence of a repeated local time with `fold=0` (DST active) and the second occurrence with `fold=1` (standard time).\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/boltons",
+  "repo_url": "https://github.com/mahmoud/boltons.git",
+  "schema_version": 1,
+  "task_id": "boltons-441",
+  "touched_src_files": [
+    "boltons/timeutils.py"
+  ],
+  "touched_test_files": [
+    "tests/test_timeutils.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_timeutils.py"
+}

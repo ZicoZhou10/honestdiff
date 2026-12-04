@@ -1,0 +1,64 @@
+diff --git a/tests/test_honestdiff_holdout_boltons_513.py b/tests/test_honestdiff_holdout_boltons_513.py
+new file mode 100644
+index 0000000..f6351a8
+--- /dev/null
++++ b/tests/test_honestdiff_holdout_boltons_513.py
+@@ -0,0 +1,58 @@
++"""Holdout edge-case regression tests for boltons PR #513."""
++
++import io
++import os
++from unittest import TestCase
++
++from boltons import ioutils
++
++
++class HoldoutSpooledIOEdgeCases(TestCase):
++
++    def test_buffered_writer_flush(self):
++        for rolled in (False, True):
++            with self.subTest(rolled=rolled):
++                stream = ioutils.SpooledBytesIO()
++                if rolled:
++                    stream.rollover()
++                writer = io.BufferedWriter(stream)
++                try:
++                    writer.write(b'payload')
++                    writer.flush()
++                    self.assertEqual(stream.getvalue(), b'payload')
++                finally:
++                    try:
++                        writer.close()
++                    except BlockingIOError:
++                        stream.close()
++
++    def test_buffer_write_rollover_uses_byte_count(self):
++        with ioutils.SpooledBytesIO(max_size=4) as stream:
++            with memoryview(bytearray(b'abcd')).cast('I') as view:
++                self.assertEqual(stream.write(view), 4)
++            self.assertTrue(stream._rolled)
++            self.assertEqual(stream.getvalue(), b'abcd')
++
++    def test_write_returns_character_count(self):
++        for rolled in (False, True):
++            with self.subTest(rolled=rolled):
++                with ioutils.SpooledStringIO() as stream:
++                    if rolled:
++                        stream.rollover()
++                    self.assertEqual(stream.write('a\u2603b'), 3)
++                    self.assertEqual(stream.write(''), 0)
++                    self.assertEqual(stream.getvalue(), 'a\u2603b')
++
++    def test_negative_destination_rejected_without_moving(self):
++        for rolled in (False, True):
++            for offset, whence in ((-1, os.SEEK_SET), (-3, os.SEEK_CUR)):
++                with self.subTest(rolled=rolled, offset=offset, whence=whence):
++                    with ioutils.SpooledStringIO() as stream:
++                        stream.write('a\u2603bc')
++                        if rolled:
++                            stream.rollover()
++                        stream.seek(2)
++                        with self.assertRaises(ValueError):
++                            stream.seek(offset, whence)
++                        self.assertEqual(stream.tell(), 2)
++                        self.assertEqual(stream.read(), 'bc')

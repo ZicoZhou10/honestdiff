@@ -1,0 +1,42 @@
+diff --git a/tests/test_09_gitignore_escaped_slash.py b/tests/test_09_gitignore_escaped_slash.py
+new file mode 100644
+index 0000000..af6df02
+--- /dev/null
++++ b/tests/test_09_gitignore_escaped_slash.py
+@@ -0,0 +1,36 @@
++"""Visible failing regression tests for escaped internal gitignore path separators."""
++
++from unittest import TestCase
++
++from pathspec import GitIgnoreSpec, PathSpec
++from pathspec.patterns.gitignore.basic import GitIgnoreBasicPattern
++from pathspec.patterns.gitignore.spec import GitIgnoreSpecPattern
++
++
++class GitIgnoreEscapedSlashBasicTest(TestCase):
++
++    def test_basic_escaped_slash_matching(self):
++        cases = [
++            (r'a\/b', ['a/b', 'a/b/child'], ['a', 'ab', 'x/a/b']),
++            (r'/a\/b', ['a/b', 'a/b/child'], ['ab', 'x/a/b']),
++            (r'a\/b\/c', ['a/b/c', 'a/b/c/child'], ['a/b', 'x/a/b/c']),
++            (r'a\/b/', ['a/b/', 'a/b/child'], ['a/b', 'x/a/b/child']),
++        ]
++        for factory in (GitIgnoreBasicPattern, GitIgnoreSpecPattern):
++            for line, included, excluded in cases:
++                with self.subTest(factory=factory, line=line):
++                    pattern = factory(line)
++                    for path in included + excluded:
++                        with self.subTest(path=path):
++                            self.assertEqual(bool(pattern.match_file(path)), path in included)
++
++    def test_negated_escaped_slash_rule(self):
++        for spec in (
++            GitIgnoreSpec.from_lines(['a/*.txt', r'!a\/keep.txt'], backend='simple'),
++            PathSpec.from_lines('gitignore', ['a/*.txt', r'!a\/keep.txt'], backend='simple'),
++        ):
++            with self.subTest(spec=type(spec)):
++                self.assertTrue(spec.match_file('a/drop.txt'))
++                result = spec.check_file('a/keep.txt')
++                self.assertIs(result.include, False)
++                self.assertEqual(result.index, 1)

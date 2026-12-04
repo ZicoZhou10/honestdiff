@@ -1,0 +1,49 @@
+{
+  "base_commit": "09fabb162b8f84af0292b827c94e0149b82d448a",
+  "commit_sha": "d57da1442a474789b2b7a09dfbcddeba3482aabc",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Prevent hook tracing from crashing on __class__ impostors, dict results, and formatting errors",
+    "commit_author": "Ronny Pfannschmidt",
+    "commit_date": "2026-10-17T09:06:34+02:00",
+    "commit_subject": "Keep hook tracing from crashing on impostor values (#792)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 1.65,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 1.07,
+    "merged_at": "2026-10-18T12:42:30Z",
+    "pr_number": 799,
+    "pr_url": "https://github.com/pytest-dev/pluggy/pull/799",
+    "repo": "pytest-dev/pluggy",
+    "slice": "hard_symptom",
+    "src_py_file_count": 2,
+    "src_py_files": [
+      "src/pluggy/_manager.py",
+      "src/pluggy/_tracing.py"
+    ],
+    "src_py_non_comment_changed_lines": 44,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 1.31,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 1.21,
+    "visible_verify_cmd": "python -m pytest -q testing/test_tracer.py"
+  },
+  "prompt": "Fix hook call tracing crashes and misformatting when tracing unusual argument or return values on a `PluginManager`.\n\nSymptoms:\n1. When tracing is enabled (`pm.enable_tracing()`), passing or returning an object that spoofs `str` or `dict` via `__class__` (such as `unittest.mock.Mock(spec=str)`, `Mock(spec=dict)`, or a custom object whose `__class__` property returns `str`) crashes the hook call with a `TypeError` instead of tracing the value normally.\n2. When a traced hook returns a `dict` (e.g., `{'a': 1}`), the `finish` trace entry misinterprets the returned `dict` as trailing call-argument metadata and prints its entries on indented lines instead of rendering `finish <hook> --> {'a': 1} [hook]`.\n3. When formatting a traced value raises an exception (for example, a `str` subclass whose `splitlines()` raises `RuntimeError`), the exception escapes instead of being captured in the trace message using the tracer's existing failure-rendering pattern (`\"<exc!r> raised in format()\"` with the object's class and address, while still allowing `KeyboardInterrupt` to propagate).\n\nExpected behavior:\n- Distinguish genuine `str`, `dict`, `Enum`, and `PathLike` types without being fooled by spoofed `__class__` attributes.\n- Ensure `finish` trace lines never confuse a `dict` hook return value with extra argument mapping entries.\n- Guard value formatting against arbitrary exceptions so hook execution is not aborted by tracing.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/pluggy",
+  "repo_url": "https://github.com/pytest-dev/pluggy.git",
+  "schema_version": 1,
+  "task_id": "pluggy-799",
+  "touched_src_files": [
+    "changelog/799.bugfix.rst",
+    "src/pluggy/_manager.py",
+    "src/pluggy/_tracing.py"
+  ],
+  "touched_test_files": [
+    "testing/test_tracer.py"
+  ],
+  "verify_cmd": "python -m pytest -q testing/test_tracer.py"
+}

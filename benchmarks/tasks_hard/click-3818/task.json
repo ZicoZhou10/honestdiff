@@ -1,0 +1,48 @@
+{
+  "base_commit": "08a7bc6d2a2af02268b09b3b5fd8079546c81c03",
+  "commit_sha": "fc518e41218b447e875fe27244ae692c269bcb77",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix KeyboardInterrupt race in Command.main() during abort, error, and exit handling",
+    "commit_author": "Kevin Deldycke",
+    "commit_date": "2026-08-31T15:49:23+02:00",
+    "commit_subject": "Fix race condition on `KeyboardInterrupt` arriving in `Command.main()`",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 2.72,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 1.45,
+    "merged_at": "2026-08-31T23:42:24Z",
+    "pr_number": 3818,
+    "pr_url": "https://github.com/pallets/click/pull/3818",
+    "repo": "pallets/click",
+    "slice": "hard_symptom",
+    "src_py_file_count": 1,
+    "src_py_files": [
+      "src/click/core.py"
+    ],
+    "src_py_non_comment_changed_lines": 41,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 2.29,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 1.76,
+    "visible_verify_cmd": "python -m pytest -q tests/test_basic.py"
+  },
+  "prompt": "Fix unhandled `KeyboardInterrupt` tracebacks when a late `KeyboardInterrupt` arrives while `Command.main()` is reporting an abort/error or exiting.\n\nSymptoms:\n1. When a Click command running in standalone mode is interrupted (either at an interactive prompt or inside the command body) and a second `KeyboardInterrupt` occurs while writing to `stderr` (for example while echoing the blank line or `Aborted!`), `Command.main()` lets `KeyboardInterrupt` escape instead of exiting with code `1`.\n2. When a `ClickException` is raised in standalone mode and a `KeyboardInterrupt` occurs while displaying the error (e.g., inside `show()`), `KeyboardInterrupt` escapes instead of exiting with the exception's `exit_code`.\n3. When a command finishes successfully in standalone mode and a late `KeyboardInterrupt` occurs while exiting with code `0`, `KeyboardInterrupt` escapes or changes the exit code instead of preserving exit code `0`.\n4. When `standalone_mode=False`, a late `KeyboardInterrupt` arriving during abort conversion must still propagate to the caller rather than turning into `SystemExit`, while the first interrupt continues to raise `click.Abort` with the interrupt as `__cause__`.\n\nExpected behavior:\n- In standalone mode, once an outcome exit code (success, error, or abort) has been determined, a late `KeyboardInterrupt` during message reporting or exit must not escape or alter the intended exit code; writing the message is best effort.\n- Normal (uninterrupted) aborts still emit `Aborted!` and exit with code `1`, and non-standalone mode preserves existing `Abort` / `KeyboardInterrupt` propagation.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/click",
+  "repo_url": "https://github.com/pallets/click.git",
+  "schema_version": 1,
+  "task_id": "click-3818",
+  "touched_src_files": [
+    "CHANGES.md",
+    "docs/exceptions.md",
+    "src/click/core.py"
+  ],
+  "touched_test_files": [
+    "tests/test_abort_interrupt.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_abort_interrupt.py"
+}

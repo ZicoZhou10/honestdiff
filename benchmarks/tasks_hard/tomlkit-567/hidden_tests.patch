@@ -1,0 +1,63 @@
+diff --git a/tests/test_honestdiff_holdout_tomlkit_567.py b/tests/test_honestdiff_holdout_tomlkit_567.py
+new file mode 100644
+index 0000000..e609347
+--- /dev/null
++++ b/tests/test_honestdiff_holdout_tomlkit_567.py
+@@ -0,0 +1,57 @@
++"""Holdout edge-case regression tests for tomlkit PR #567."""
++
++import pytest
++
++from tomlkit import parse
++
++
++def test_emptied_array_of_tables_is_hoisted_above_table_headers() -> None:
++    doc = parse("[t]\nq = 2\n\n[[a]]\nx = 1\n")
++    doc["a"].pop()
++
++    assert parse(doc.as_string()) == {"t": {"q": 2}, "a": []}
++    assert doc.as_string().index("a = []") < doc.as_string().index("[t]")
++
++
++def test_non_empty_array_of_tables_is_not_hoisted() -> None:
++    content = "[t]\nq = 2\n\n[[a]]\nx = 1\n"
++
++    assert parse(content).as_string() == content
++
++
++@pytest.mark.parametrize(
++    ("content", "empty"),
++    [
++        ("[t]\nq = 2\n\n[[t.a]]\nx = 1\n", lambda doc: doc["t"]["a"]),
++        ("[t]\n\n[[t.a]]\nx = 1\n\n[t.b]\ny = 3\n", lambda doc: doc["t"]["a"]),
++        ("[t]\n\n[t.b]\ny = 3\n\n[[t.a]]\nx = 1\n", lambda doc: doc["t"]["a"]),
++        ("[t]\n\n[t.u]\n\n[[t.u.a]]\nx = 1\n", lambda doc: doc["t"]["u"]["a"]),
++        ("[[e]]\nn = 1\n\n[[e.a]]\nx = 1\n", lambda doc: doc["e"][0]["a"]),
++        ("[[t.a]]\nx = 1\n", lambda doc: doc["t"]["a"]),
++        ("[[t.u.a]]\nx = 1\n", lambda doc: doc["t"]["u"]["a"]),
++        ("[x]\nq = 1\n\n[[t.a]]\nx = 1\n", lambda doc: doc["t"]["a"]),
++        ("[x]\nq = 1\n\n[[t.a]]\nx = 1\n\n[t.b]\ny = 3\n", lambda doc: doc["t"]["a"]),
++        ("[t]\n\n[[t.u.a]]\nx = 1\n", lambda doc: doc["t"]["u"]["a"]),
++        ("[t]\n\n[[t.u.a]]\nx = 1\n\n[t.u.b]\ny = 3\n", lambda doc: doc["t"]["u"]["a"]),
++        ("[[e]]\nn = 1\n\n[[e.s.a]]\nx = 1\n", lambda doc: doc["e"][0]["s"]["a"]),
++    ],
++)
++def test_emptied_nested_array_of_tables_round_trips(content, empty) -> None:
++    doc = parse(content)
++    empty(doc).pop()
++
++    assert parse(doc.as_string()).unwrap() == doc.unwrap()
++
++
++def test_emptied_array_of_tables_under_implicit_parent_keeps_its_path() -> None:
++    doc = parse("[[t.a]]\nx = 1\n")
++    doc["t"]["a"].pop()
++
++    assert doc.as_string() == "t.a = []\n"
++
++
++def test_emptied_array_of_tables_is_relative_to_the_nearest_header() -> None:
++    doc = parse("[t]\n[[t.u.a]]\nx = 1\n")
++    doc["t"]["u"]["a"].pop()
++
++    assert doc.as_string() == "[t]\nu.a = []\n"

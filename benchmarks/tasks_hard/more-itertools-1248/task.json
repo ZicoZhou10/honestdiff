@@ -1,0 +1,46 @@
+{
+  "base_commit": "2fe1b2eeb9d75f994113fe3ac76d14b6bcd6fb10",
+  "commit_sha": "dc2664b4a7c66209485c9f5e359137bf4b365eb3",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Keep numeric_range len(), membership, index(), and count() consistent with yielded items",
+    "commit_author": "Onkesh Bansal",
+    "commit_date": "2026-09-02T11:49:42-04:00",
+    "commit_subject": "Issue 1247: Keep numeric_range consistent with the items it produces",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 6.35,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 6.2,
+    "merged_at": "2026-09-02T16:04:43Z",
+    "pr_number": 1248,
+    "pr_url": "https://github.com/more-itertools/more-itertools/pull/1248",
+    "repo": "more-itertools/more-itertools",
+    "slice": "hard_symptom",
+    "src_py_file_count": 1,
+    "src_py_files": [
+      "more_itertools/more.py"
+    ],
+    "src_py_non_comment_changed_lines": 38,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 6.7,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 6.63,
+    "visible_verify_cmd": "python -m unittest tests/test_more.py"
+  },
+  "prompt": "Fix `more_itertools.numeric_range` inconsistencies between iteration and `len()`, `in`, `index()`, and `count()` when used with inexact floating-point steps.\n\nSymptoms:\n1. Items yielded by iterating over a float `numeric_range` are reported as not contained in the range (and `index()` raises `ValueError`). For example:\n   `r = numeric_range(0.0, 1.0, 0.1)` -> `r[3]` is `0.30000000000000004`, yet `r[3] in r` returns `False`.\n2. `len(r)` can disagree with `len(list(r))` in BOTH directions—over-counting (e.g., `numeric_range(-8.732, -13.532, -2.4)` yields 2 items but `len(r)` is 3) and under-counting (e.g., `numeric_range(-69.37276490678778, -29.8339073344664, 4.942357196540172)` where `len(r)` misses the final yielded item).\n\nExpected behavior:\n- For every `numeric_range`, `len(r)` must always equal `len(list(r))` and `r[len(r) - 1]` must equal `list(r)[-1]` when non-empty.\n- Every item `v` yielded at position `i` must satisfy `v in r`, `r.index(v) == i`, and `r.count(v) == 1`; values not produced by the range must satisfy `v not in r` and raise `ValueError` from `r.index(v)`.\n- Preserve exact-type (`int`, `Decimal`, `Fraction`, `datetime`/`timedelta`) semantics and performance.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/more-itertools",
+  "repo_url": "https://github.com/more-itertools/more-itertools.git",
+  "schema_version": 1,
+  "task_id": "more-itertools-1248",
+  "touched_src_files": [
+    "more_itertools/more.py"
+  ],
+  "touched_test_files": [
+    "tests/test_more.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_more.py"
+}

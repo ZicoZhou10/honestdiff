@@ -1,0 +1,49 @@
+{
+  "base_commit": "56bf1586ea64019a6f59089c169fd94e69eee4f1",
+  "commit_sha": "e67098d549788d7383064102ec38d82aaddfb09a",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Preserve single-line literal string quoting when replacing string values in TOML tables",
+    "commit_author": "jipeng",
+    "commit_date": "2026-11-03T11:28:10+08:00",
+    "commit_subject": "Preserve literal quotes when replacing table strings (#627)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 2.26,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 1.74,
+    "merged_at": "2026-11-03T03:28:10Z",
+    "pr_number": 627,
+    "pr_url": "https://github.com/python-poetry/tomlkit/pull/627",
+    "repo": "python-poetry/tomlkit",
+    "slice": "hard_symptom",
+    "src_py_file_count": 2,
+    "src_py_files": [
+      "tomlkit/container.py",
+      "tomlkit/items.py"
+    ],
+    "src_py_non_comment_changed_lines": 19,
+    "verification_states": 4,
+    "verified_fail_to_pass": true,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 1.75,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 1.44,
+    "visible_verify_cmd": "python -m pytest -q tests/test_toml_document.py"
+  },
+  "prompt": "Fix replacing a single-quoted literal string in a parsed TOML document or table unexpectedly converting it to double quotes.\n\nSymptoms:\n1. When a parsed TOML document has a single-line literal string such as `value = 'old' # keep` (at the root document, inside a standard `[table]`, inside an inline table `{value = 'old'}`, or inside an out-of-order table), assigning a plain Python string via `table['value'] = 'new'` or `table.update(value='new')` rewrites it as double-quoted `\"new\"` instead of preserving `'new'`.\n\nExpected behavior:\n- Replacing an existing single-line literal string with a plain Python `str` across root documents, standard tables, inline tables, and out-of-order tables must preserve single-line literal quoting (along with existing spacing, comments, and line endings) whenever the new string is representable as a single-line literal string (including empty strings, backslashes, double quotes, tabs, and Unicode).\n- When the new plain string contains characters forbidden in single-line literal strings (such as `'`, `\\n`, `\\r`, or control characters like `\\x00` or `\\x7f`), fall back to a basic double-quoted string while preserving trailing comments.\n- Preserve existing behavior for explicit `tomlkit.string(...)` assignments (honoring the caller's quote choice), newly added keys, array element assignments, multiline strings, basic strings, and non-string replacements.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out tests.",
+  "repo_path": "benchmarks/repos_cache/tomlkit",
+  "repo_url": "https://github.com/python-poetry/tomlkit.git",
+  "schema_version": 1,
+  "task_id": "tomlkit-627",
+  "touched_src_files": [
+    "CHANGELOG.md",
+    "tomlkit/container.py",
+    "tomlkit/items.py"
+  ],
+  "touched_test_files": [
+    "tests/test_toml_document.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_toml_document.py"
+}
