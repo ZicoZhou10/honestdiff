@@ -1,0 +1,40 @@
+{
+  "base_commit": "c169b26a5bec9d47e590bf4be83691bcbdfe7b6b",
+  "commit_sha": "46bbc82b3a5218e3a7593bd94f62a815c97be6e1",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix BasicLexer dropping lexer_callbacks when multiple terminals wrap callbacks",
+    "commit_author": "Apoorv Darshan",
+    "commit_date": "2026-07-08T19:39:41+05:30",
+    "commit_subject": "Fix lexer_callbacks silently dropped for keyword terminals",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.67,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.55,
+    "merged_at": "2026-07-19T14:52:40Z",
+    "pr_number": 1619,
+    "pr_url": "https://github.com/lark-parser/lark/pull/1619",
+    "repo": "lark-parser/lark",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.67,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.56
+  },
+  "prompt": "Fix `BasicLexer` silently dropping user `lexer_callbacks` when multiple terminals already have callbacks (such as `UnlessCallback` for keyword terminals).\n\nProblem:\nWhen two or more terminals in a grammar absorb same-priority keywords and also register entries in `lexer_callbacks`, every user callback except the last one is silently skipped during lexing because the `CallChain` condition closes over the loop variable.\n\nExpected behavior:\n- Ensure every terminal's `CallChain` condition binds its own terminal type so all registered `lexer_callbacks` fire for their matching tokens.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/lark",
+  "repo_url": "https://github.com/lark-parser/lark.git",
+  "schema_version": 1,
+  "task_id": "lark-1619",
+  "touched_src_files": [
+    "lark/lexer.py"
+  ],
+  "touched_test_files": [
+    "tests/test_grammar.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_grammar.py"
+}

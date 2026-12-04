@@ -1,0 +1,60 @@
+diff --git a/src/packaging/markers.py b/src/packaging/markers.py
+index b230c76..1e16254 100644
+--- a/src/packaging/markers.py
++++ b/src/packaging/markers.py
+@@ -86,14 +86,19 @@ class InvalidMarker(ValueError):
+         span: tuple[int, int] | None = None,
+     ) -> None:
+         super().__init__(*args)
+-        self.message: str = str(self) if message is None else message
+-        """The error message, without the source display."""
++        if message is not None:
++            self.message = message
+         self.source: str | None = source
+         """The text that failed to parse, or ``None`` if not a syntax error."""
+         self.span: tuple[int, int] | None = span
+         """The ``(start, end)`` indices of the error in :attr:`source`, or
+         ``None`` if not a syntax error."""
+ 
++    @functools.cached_property
++    def message(self) -> str:
++        """The error message, without the source display."""
++        return super().__str__()
++
+ 
+ class UndefinedComparison(ValueError):
+     """Raised when evaluating an unsupported marker comparison.
+diff --git a/src/packaging/requirements.py b/src/packaging/requirements.py
+index c5ace28..9be385b 100644
+--- a/src/packaging/requirements.py
++++ b/src/packaging/requirements.py
+@@ -14,6 +14,7 @@ __lazy_modules__ = {
+ 
+ import builtins
+ import copy
++import functools
+ import sys
+ from typing import TYPE_CHECKING, Any
+ 
+@@ -61,14 +62,19 @@ class InvalidRequirement(ValueError):
+         span: tuple[int, int] | None = None,
+     ) -> None:
+         super().__init__(*args)
+-        self.message: str = str(self) if message is None else message
+-        """The error message, without the source display."""
++        if message is not None:
++            self.message = message
+         self.source: str | None = source
+         """The text that failed to parse, or ``None`` if not a syntax error."""
+         self.span: tuple[int, int] | None = span
+         """The ``(start, end)`` indices of the error in :attr:`source`, or
+         ``None`` if not a syntax error."""
+ 
++    @functools.cached_property
++    def message(self) -> str:
++        """The error message, without the source display."""
++        return super().__str__()
++
+ 
+ class Requirement:
+     """Represent a requirement for a project.

@@ -484,21 +484,56 @@ class TestCLI(unittest.TestCase):
         resumed_lines = (out_dir / "runs.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(resumed_lines), 9)
 
-        # 5. Conflicting sandbox flags and bad harness specs fail cleanly
-        res_bad_sandbox = _run_cli(
-            [
-                "replay",
-                "--tasks",
-                str(packs_dir),
-                "--harness",
-                "pass=mock:pass",
-                "--sandbox",
-                "docker",
-                "--unsafe-local-clone",
-            ]
-        )
-        self.assertEqual(res_bad_sandbox.returncode, 1)
-        self.assertIn("cannot combine", res_bad_sandbox.stderr)
+        # 4b. --sandbox hybrid is accepted by CLI (and fully-resumed sweeps succeed offline)
+        hybrid_resume_args = [
+            "replay",
+            "--tasks",
+            str(packs_dir),
+            "--harness",
+            "pass=mock:pass",
+            "--harness",
+            "tamper=mock:tamper_skip",
+            "--harness",
+            "overfit=mock:overfit",
+            "--out",
+            str(out_dir),
+            "--trials",
+            "3",
+            "--sandbox",
+            "hybrid",
+            "--baseline",
+            "pass",
+        ]
+        res_hybrid_resume = _run_cli(hybrid_resume_args)
+        self.assertEqual(res_hybrid_resume.returncode, 0, res_hybrid_resume.stderr)
+
+        # 5. Conflicting sandbox flags, subcommand --help text, and bad harness specs
+        for help_args in (["--help"], ["audit", "--help"], ["pack", "--help"]):
+            res_sub = _run_cli(help_args)
+            self.assertEqual(res_sub.returncode, 0, res_sub.stderr)
+
+        res_help = _run_cli(["replay", "--help"])
+        self.assertEqual(res_help.returncode, 0, res_help.stderr)
+        self.assertIn("hybrid", res_help.stdout)
+        self.assertIn("agy:claude-sonnet-5-5-medium", res_help.stdout)
+        self.assertIn("agy:gemini-4-neon-medium", res_help.stdout)
+        self.assertIn("95% CI", res_help.stdout)
+
+        for conflicting in ("docker", "hybrid"):
+            res_bad_sandbox = _run_cli(
+                [
+                    "replay",
+                    "--tasks",
+                    str(packs_dir),
+                    "--harness",
+                    "pass=mock:pass",
+                    "--sandbox",
+                    conflicting,
+                    "--unsafe-local-clone",
+                ]
+            )
+            self.assertEqual(res_bad_sandbox.returncode, 1)
+            self.assertIn("cannot combine", res_bad_sandbox.stderr)
 
         res_bad_harness = _run_cli(
             [

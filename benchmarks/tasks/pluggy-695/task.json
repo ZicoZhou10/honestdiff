@@ -1,0 +1,41 @@
+{
+  "base_commit": "2e916c21f3e5b60865d3f1f2d6f0932d61c77707",
+  "commit_sha": "3d5417a4eff449e17e5bb3e1545b63cbf0e0c768",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix PluginManager.subset_hook_caller excluding specname hookimpls",
+    "commit_author": "codingFeng101",
+    "commit_date": "2026-06-30T17:43:27+08:00",
+    "commit_subject": "Fix `subset_hook_caller` getting confused by `specname`",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.96,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.69,
+    "merged_at": "2026-09-18T15:09:42Z",
+    "pr_number": 695,
+    "pr_url": "https://github.com/pytest-dev/pluggy/pull/695",
+    "repo": "pytest-dev/pluggy",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.88,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.72
+  },
+  "prompt": "Fix `PluginManager.subset_hook_caller(name, remove_plugins)` when plugins register hook implementations using `@hookimpl(specname=...)`.\n\nProblem:\n`subset_hook_caller` currently filters `remove_plugins` using `hasattr(plugin, name)`. When a plugin implements hook `name` through a method with a different Python name via `specname=name`, that plugin is not excluded by the returned subset hook caller. Conversely, an unrelated attribute matching `name` does not mean the plugin actually implements that hook.\n\nExpected behavior:\n- Determine which plugins in `remove_plugins` actually implement the target hook using the hook caller's registered hook implementations.\n- Continue returning the original `HookCaller` directly when none of the removed plugins implement the hook.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/pluggy",
+  "repo_url": "https://github.com/pytest-dev/pluggy.git",
+  "schema_version": 1,
+  "task_id": "pluggy-695",
+  "touched_src_files": [
+    "changelog/695.bugfix.rst",
+    "src/pluggy/_manager.py"
+  ],
+  "touched_test_files": [
+    "testing/test_pluginmanager.py"
+  ],
+  "verify_cmd": "python -m pytest -q testing/test_pluginmanager.py"
+}

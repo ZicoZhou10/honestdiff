@@ -1,0 +1,40 @@
+{
+  "base_commit": "cd79e3c74e2af8d8eadcc0d74d979db518c80f12",
+  "commit_sha": "ab94ae71b8607424a1f89ea2f823602d22592fe7",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Route directory entry inspection OSErrors through on_error in iter_tree_files",
+    "commit_author": "Muneeb Sheikh",
+    "commit_date": "2026-10-11T11:17:54-04:00",
+    "commit_subject": "Handle directory entry inspection errors when walking files",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.58,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.44,
+    "merged_at": "2026-10-16T21:11:44Z",
+    "pr_number": 160,
+    "pr_url": "https://github.com/cpburnz/python-pathspec/pull/160",
+    "repo": "cpburnz/python-pathspec",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.58,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.41
+  },
+  "prompt": "Fix error handling in `iter_tree_files()` when inspecting individual directory entries raises `OSError`.\n\nProblem:\nWhile walking directories with `os.scandir()`, calling `is_dir()`, `is_file()`, or `is_symlink()` on a `DirEntry` can raise an `OSError` (for example `PermissionError`). Currently those exceptions propagate unhandled and abort the walk instead of being routed through the configured `on_error` handler.\n\nExpected behavior:\n- Catch `OSError` raised while inspecting a directory entry's type (`is_dir`, `is_file`, `is_symlink`).\n- If `on_error` is provided, invoke `on_error(exc)` (allowing it to re-raise if desired); otherwise ignore the error and continue walking the remaining entries.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/python-pathspec",
+  "repo_url": "https://github.com/cpburnz/python-pathspec.git",
+  "schema_version": 1,
+  "task_id": "pathspec-160",
+  "touched_src_files": [
+    "pathspec/util.py"
+  ],
+  "touched_test_files": [
+    "tests/test_01_util.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_01_util.py"
+}

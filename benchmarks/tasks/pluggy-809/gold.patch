@@ -1,0 +1,24 @@
+diff --git a/changelog/807.bugfix.rst b/changelog/807.bugfix.rst
+new file mode 100644
+index 0000000..8aa4e94
+--- /dev/null
++++ b/changelog/807.bugfix.rst
+@@ -0,0 +1 @@
++Fix :meth:`~pluggy.PluginManager.load_setuptools_entrypoints` crashing distribution listing when an entry point is declined during registration.
+diff --git a/src/pluggy/_manager.py b/src/pluggy/_manager.py
+index 2697705..f9cb47d 100644
+--- a/src/pluggy/_manager.py
++++ b/src/pluggy/_manager.py
+@@ -517,8 +517,10 @@ class PluginManager:
+                 ):
+                     continue
+                 plugin = ep.load()
+-                self.register(plugin, name=ep.name)
+-                self._name2dist[ep.name] = dist
++                plugin_name = self.register(plugin, name=ep.name)
++                if plugin_name is None:
++                    continue
++                self._name2dist[plugin_name] = dist
+                 count += 1
+         return count
+ 

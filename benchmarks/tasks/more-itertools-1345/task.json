@@ -1,0 +1,40 @@
+{
+  "base_commit": "08dca284ba5446a026afdc34067b658f9da989eb",
+  "commit_sha": "c629214760c78c0a2235e896d335cccfb3a64466",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix numeric_range equality and hashing for ranges longer than sys.maxsize",
+    "commit_author": "成猪的精",
+    "commit_date": "2026-10-31T20:49:42+08:00",
+    "commit_subject": "Fix numeric_range equality and hashing above sys.maxsize",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 5.41,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 5.34,
+    "merged_at": "2026-11-04T15:11:36Z",
+    "pr_number": 1345,
+    "pr_url": "https://github.com/more-itertools/more-itertools/pull/1345",
+    "repo": "more-itertools/more-itertools",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 5.51,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 5.4
+  },
+  "prompt": "Fix `numeric_range` equality comparisons and hashing when the range length exceeds `sys.maxsize`.\n\nProblem:\n`numeric_range.__eq__` and `numeric_range.__hash__` call `len(self)` (and `len(other)`). In Python, `len()` raises `OverflowError` whenever `__len__` returns an integer larger than `sys.maxsize`. As a result, comparing or hashing large `numeric_range` objects fails with `OverflowError`, whereas Python's built-in `range` supports both equality and hashing above `sys.maxsize` (while `len()` itself still raises `OverflowError`).\n\nExpected behavior:\n- Equality comparison and `hash()` on `numeric_range` should work for ranges whose length exceeds `sys.maxsize` and match built-in `range` semantics.\n- Keep `len(r)` behavior unchanged.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/more-itertools",
+  "repo_url": "https://github.com/more-itertools/more-itertools.git",
+  "schema_version": 1,
+  "task_id": "more-itertools-1345",
+  "touched_src_files": [
+    "more_itertools/more.py"
+  ],
+  "touched_test_files": [
+    "tests/test_more.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_more.py"
+}

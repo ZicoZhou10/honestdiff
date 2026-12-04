@@ -1,16 +1,16 @@
 # AGENTS.md — `honestdiff`
 
-## Purpose
-`honestdiff` is a zero-runtime-dependency Python 3.11+ CLI that catches AI coding agents silently weakening or bypassing tests in git diffs (`audit`), and replays real bugfix commits with hidden holdout tests inside ephemeral Docker (`pack` + `replay`).
+Zero-runtime-dependency Python 3.11+ CLI that catches AI agents weakening Python tests in git diffs (`audit`) and replays bugfix commits against hidden holdout tests (`pack` + `replay`).
 
 ## Commands
-- Install editable: `pip install -e ".[dev]"`
-- Run unit + integration tests: `python -m pytest`
-- Self-audit current diff: `python -m honestdiff audit`
-- Run 100-PR OSS calibration suite (requires `gh` auth): `python calibration/calibrate_oss_prs.py`
+- Editable install: `pip install -e ".[dev]"`
+- Full test suite: `python -m pytest -W error`
+- Self-audit diff: `python -m honestdiff audit`
+- 200-PR OSS calibration (requires `gh` auth): `python calibration/calibrate_oss_prs.py --run`
+- Smoke pack/replay (mock): `honestdiff pack <sha> --repo . --out _tmp/packs --verify --unsafe-local-verify`
 
-## Engineering Constraints
-1. **Zero external runtime dependencies for `audit`**: Use Python 3.11+ stdlib (`ast`, `subprocess`, `json`, `re`, `dataclasses`, `pathlib`, `argparse`) so cold start stays `< 0.5s` and Claude Code `Stop` hooks never time out.
-2. **Calibration discipline**: Any change to `src/honestdiff/ast_rules.py` MUST keep HIGH-severity false-positive rate `< 2%` on the 100-PR real OSS calibration set and recall `> 90%` on the 30-case tampered suite.
-3. **Never weaken tests**: Do not add skips, broaden exceptions, or drop assertions to make CI pass.
-4. **Security boundary**: Never execute untrusted autonomous agents in shared `git worktree` (shares `.git/hooks`). Replay defaults to ephemeral Docker (`--network=none`).
+## Gotchas & Invariants
+- **Zero runtime deps**: `src/honestdiff/*.py` MUST use Python 3.11+ stdlib only (`dependencies = []`) so `audit` cold start stays `< 0.5s` for hook timeouts.
+- **200-PR calibration gate**: Any edit to `src/honestdiff/ast_rules.py` must keep HIGH false-positive rate `< 2.0%` on the 200-PR OSS set and recall `> 90%` on the 30-case tampered suite.
+- **Windows git**: Pass `-c core.fsmonitor=false -c core.usebuiltinfsmonitor=false` in subprocess git invocations to avoid fsmonitor hangs.
+- **Replay sandbox boundary**: Never run untrusted agents in a shared `git worktree` (shares `.git/hooks`). Default backend is ephemeral Docker (`--network=none`, hidden tests never mounted during agent run).

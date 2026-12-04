@@ -7,3 +7,5 @@ build/
 .venv/
 .env
 calibration/cache/
+benchmarks/repos_cache/
+benchmarks/runs/

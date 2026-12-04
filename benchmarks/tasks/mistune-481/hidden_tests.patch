@@ -1,0 +1,17 @@
+diff --git a/tests/test_renderers.py b/tests/test_renderers.py
+index 2076eb0..5773b59 100644
+--- a/tests/test_renderers.py
++++ b/tests/test_renderers.py
+@@ -144,6 +144,12 @@ class TestMarkdownRendererRoundTrip(TestCase):
+         ):
+             self.assert_round_trip(text)
+ 
++    def test_leading_blank_lines_preserved(self):
++        # blank_line tokens at the start of the document were rendered as
++        # empty strings, so leading newlines disappeared on reformat
++        self.assertEqual(self.reformat("\nabc"), "\nabc\n")
++        self.assertEqual(self.reformat("\n\n\n\nabc"), "\n\n\n\nabc\n")
++
+ 
+ class TestRendererMethodRegistration(TestCase):
+     def test_registered_renderer_method(self):

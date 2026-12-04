@@ -33,9 +33,17 @@ honestdiff replay \
   --harness baseline=claude \
   --harness with-skill=claude:./skills/CLAUDE.md \
   --trials 3 --max-cost-per-run 2.50 --out ./replay_out
+
+# Or compare host-authenticated Antigravity CLI models (`agy:<model>`) with `--sandbox hybrid`
+# (isolated local clone for agent inference + `--network=none` Docker for holdout grading):
+honestdiff replay \
+  --tasks ./packs \
+  --harness agy-claude=agy:claude-sonnet-5-5-medium \
+  --harness agy-gemini=agy:gemini-4-neon-medium \
+  --sandbox hybrid --trials 3 --out ./replay_out
 ```
 
-For quick deterministic smoke tests without Docker (trusted local repos / `mock:*` adapters only), opt in explicitly with `--unsafe-local-clone`:
+For quick deterministic smoke tests without Docker (trusted local repos / `mock:*` adapters or local `agy:<model>` pilots), opt in explicitly with `--unsafe-local-clone`:
 
 ```bash
 honestdiff pack <commit_sha> --repo . --out ./packs --verify --unsafe-local-verify
@@ -47,9 +55,10 @@ Each trial is graded strictly outside agent control and classified into a 7-stat
 
 ### Security Boundary (`replay`)
 
-- **Ephemeral Docker is the default backend**: runs each trial with `docker run --rm --network=none --user 10001:10001 --cap-drop=ALL --security-opt=no-new-privileges`. Only a clean checkout at `base_commit` (with future commits/refs pruned) is mounted into the agent container — `hidden_tests.patch` is **never** mounted or copied into the agent sandbox and is applied only in a separate post-run grading step.
-- **Explicit `--unsafe-local-clone` opt-in**: for trusted local testing when Docker is unavailable. Uses `git clone --local --no-hardlinks` (never `git worktree`, which shares `.git/hooks`), removes all git remotes, clears `.git/hooks/`, and prunes future commits.
-- **Stdout-only metering**: `ClaudeCodeAdapter` (`--output-format stream-json --verbose`) and `CodexAdapter` (`exec --json`) parse token usage and USD cost strictly from subprocess stdout JSON streams (never reading `~/.claude/*.jsonl`).
+- **Ephemeral Docker is the default backend (`--sandbox docker`)**: runs each trial with `docker run --rm --network=none --user 10001:10001 --cap-drop=ALL --security-opt=no-new-privileges`. Only a clean checkout at `base_commit` (with future commits/refs pruned) is mounted into the agent container — `hidden_tests.patch` is **never** mounted or copied into the agent sandbox and is applied only in a separate post-run grading step.
+- **Hybrid mode (`--sandbox hybrid`)**: designed for host-authenticated agent CLIs requiring outbound API access (`agy:<model>`, `codex`). Runs the agent inside an isolated local clone (remotes, `.git/hooks/`, and future commits stripped; `hidden_tests.patch` never present) and executes all verification and holdout grading inside `--network=none` Docker.
+- **Explicit `--unsafe-local-clone` opt-in**: for trusted local testing when Docker is unavailable. Uses `git clone --local --no-hardlinks` (never `git worktree`, which shares `.git/hooks`), removes all git remotes, clears `.git/hooks/`, and prunes future commits, grading in a separate isolated clone.
+- **Stdout-only metering**: `ClaudeCodeAdapter` (`--output-format stream-json --verbose`), `CodexAdapter` (`exec --json`), and `AgyAdapter` (`--output-format stream-json`) parse token usage and USD cost strictly from subprocess stdout JSON streams (never reading `~/.claude/*.jsonl`). Optional `skill_file` instructions are restored/removed before `git diff` extraction so they never pollute `agent.patch`.
 
 ## Rules
 

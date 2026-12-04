@@ -1,0 +1,41 @@
+{
+  "base_commit": "bb695aaecdef95832d167fc1d508921745aa824e",
+  "commit_sha": "c53d3732b98c764932e146c007146ad402acb229",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix Option show_envvar formatting for sequence and empty envvar values",
+    "commit_author": "Kevin Deldycke",
+    "commit_date": "2026-10-06T15:20:26+02:00",
+    "commit_subject": "Fix `show_envvar` output for a sequence or an empty `envvar`",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 2.74,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 1.8,
+    "merged_at": "2026-10-06T13:20:26Z",
+    "pr_number": 3884,
+    "pr_url": "https://github.com/pallets/click/pull/3884",
+    "repo": "pallets/click",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 2.28,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 1.92
+  },
+  "prompt": "Fix how Click options format environment variables when `show_envvar=True`.\n\nProblem:\n1. When an option's `envvar` is a sequence of multiple variable names (such as a list or tuple), error hints render the Python repr of the sequence instead of quoting each variable name individually and joining them with `, `.\n2. When an option's `envvar` is empty (such as `\"\"` or `[]`), help output and error hints do not behave the same as `envvar=None`: help output renders an empty env var entry instead of omitting it or falling back to `auto_envvar_prefix`, and error hints emit an empty env var suffix.\n\nExpected behavior:\n- Format sequence `envvar` values in option error hints with each variable name quoted and comma-separated.\n- Treat empty `envvar` values the same as `None` in both help output (including `auto_envvar_prefix` fallback) and error hints.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/click",
+  "repo_url": "https://github.com/pallets/click.git",
+  "schema_version": 1,
+  "task_id": "click-3884",
+  "touched_src_files": [
+    "CHANGES.md",
+    "src/click/core.py"
+  ],
+  "touched_test_files": [
+    "tests/test_options.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_options.py"
+}

@@ -1,0 +1,41 @@
+{
+  "base_commit": "a1b50bc12e066e5707ff797f821829bfcdab03b5",
+  "commit_sha": "278640ef9b183f5b6ec7c414148d1f43e23e4901",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Preserve leading blank lines when reformatting Markdown with MarkdownRenderer",
+    "commit_author": "Yuzhong Zhang",
+    "commit_date": "2026-08-21T14:20:45+00:00",
+    "commit_subject": "fix: preserve leading blank lines in MarkdownRenderer",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.39,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.28,
+    "merged_at": "2026-10-19T05:16:08Z",
+    "pr_number": 481,
+    "pr_url": "https://github.com/lepture/mistune/pull/481",
+    "repo": "lepture/mistune",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.39,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.29
+  },
+  "prompt": "Fix `MarkdownRenderer` dropping leading blank lines at the start of a Markdown document.\n\nProblem:\nWhen Markdown source begins with one or more blank lines (`\\n`), parsing and rendering it back through `MarkdownRenderer` discards those leading newlines because leading `blank_line` tokens do not preserve their newline count and render as empty strings.\n\nExpected behavior:\n- Preserve the exact number of leading newlines at the beginning of a document (whether a single leading blank line or several consecutive blank lines) when reformatting with `MarkdownRenderer`.\n- Do not regress existing Markdown round-trip rendering for other constructs.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/mistune",
+  "repo_url": "https://github.com/lepture/mistune.git",
+  "schema_version": 1,
+  "task_id": "mistune-481",
+  "touched_src_files": [
+    "src/mistune/block_parser.py",
+    "src/mistune/renderers/markdown.py"
+  ],
+  "touched_test_files": [
+    "tests/test_renderers.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_renderers.py"
+}

@@ -1,0 +1,41 @@
+{
+  "base_commit": "9ed3dbb0ae527230cd156d91d0af305478558fba",
+  "commit_sha": "def2dabea858b6ecb84ee0c52e6e07929f2c409c",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix one() and only() dropping falsy custom exceptions and eagerly calling repr()",
+    "commit_author": "itzzdev09",
+    "commit_date": "2026-08-30T09:57:33+05:30",
+    "commit_subject": "Fix one()/only() dropping a falsy user-supplied exception",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 5.64,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 5.37,
+    "merged_at": "2026-09-14T11:51:38Z",
+    "pr_number": 1279,
+    "pr_url": "https://github.com/more-itertools/more-itertools/pull/1279",
+    "repo": "more-itertools/more-itertools",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 5.39,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 5.34
+  },
+  "prompt": "Fix custom exception handling in `one()` and `only()`.\n\nProblem:\n1. `one()` and `only()` check `too_long` and `too_short` using truthiness (`or`), so a user-supplied exception instance whose `__bool__()` returns `False` is discarded and replaced by the default `ValueError`.\n2. When an iterable has more than one item and `too_long` is provided, the default `ValueError` message is still constructed eagerly using `repr()` on the first two items. If an item's `__repr__` raises an error, that error shadows the caller's requested `too_long` exception.\n\nExpected behavior:\n- Check `too_short` and `too_long` explicitly against `None` rather than truthiness.\n- Do not construct the default `ValueError` message (or call `repr()` on iterable items) when `too_long` is provided.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/more-itertools",
+  "repo_url": "https://github.com/more-itertools/more-itertools.git",
+  "schema_version": 1,
+  "task_id": "more-itertools-1279",
+  "touched_src_files": [
+    "docs/versions.rst",
+    "more_itertools/more.py"
+  ],
+  "touched_test_files": [
+    "tests/test_more.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_more.py"
+}

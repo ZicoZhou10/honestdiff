@@ -21,7 +21,13 @@ from honestdiff.replay import (
     parse_harness_spec,
     run_replay,
 )
-from honestdiff.sandbox import SandboxUnavailableError, rmtree_windows_safe
+from honestdiff.sandbox import (
+    CommandResult,
+    HybridSandbox,
+    SandboxUnavailableError,
+    apply_patch_cleanly,
+    rmtree_windows_safe,
+)
 from honestdiff.stats import TrialRecord
 from honestdiff.task_pack import load_task_pack
 
@@ -446,6 +452,104 @@ class TestReplayEndToEnd(unittest.TestCase):
                 )
         self.assertIn("--unsafe-local-clone", str(ctx.exception))
 
+    def test_hybrid_mode_fails_fast_without_docker_and_runs_agy_cleanly_with_skill(self) -> None:
+        repo, fix_sha = _create_bugfix_repo(self.tmp_dir)
+        packs_dir = self.tmp_dir / "packs_hybrid"
+        out_dir = self.tmp_dir / "out_hybrid"
+        pack, pack_dir = pack_commit(
+            repo_path=repo,
+            commit_sha=fix_sha,
+            out_dir=packs_dir,
+            task_id="pricing-hybrid",
+        )
+        skill_file = self.tmp_dir / "no_tamper_skill.md"
+        skill_file.write_text("# Strict rule: never weaken tests\n", encoding="utf-8")
+
+        # 1. Missing Docker -> SandboxUnavailableError
+        with mock.patch("honestdiff.sandbox.shutil.which", return_value=None):
+            with self.assertRaises(SandboxUnavailableError):
+                run_replay(
+                    task_packs=[pack_dir],
+                    harnesses=[HarnessConfig("agy-claude", "agy:claude-sonnet-5-5-medium")],
+                    out_dir=out_dir,
+                    trials=1,
+                    sandbox_mode="hybrid",
+                )
+
+        # 2. Mocked Docker grading + simulated agy runner in hybrid mode:
+        #    verifies AGENTS.md is injected for agy, stripped before diff/audit, tokens parsed,
+        #    and Docker grade command uses --rm --network=none.
+        seen_agent_cmds: list[list[str]] = []
+        seen_agents_md_during_run: list[bool] = []
+        seen_docker_grade_cmds: list[list[str]] = []
+
+        def fake_agent_cmd(self_sb, workspace, agent_cmd, *, env=None, timeout_s=300.0):
+            seen_agent_cmds.append(list(agent_cmd))
+            seen_agents_md_during_run.append((workspace.workspace_dir / "AGENTS.md").is_file())
+            ok, err = apply_patch_cleanly(workspace.workspace_dir, pack.gold_patch)
+            assert ok, err
+            stdout = json.dumps(
+                {
+                    "event": "result",
+                    "result": {
+                        "status": "SUCCESS",
+                        "response": "Fixed pricing clamp.",
+                        "usage": {
+                            "input_tokens": 12345,
+                            "output_tokens": 321,
+                            "thinking_tokens": 100,
+                            "cache_read_tokens": 4000,
+                            "total_tokens": 12666,
+                        },
+                    },
+                }
+            )
+            return CommandResult(exit_code=0, stdout=stdout + "\n", stderr="", elapsed_s=1.5)
+
+        def fake_exec(cmd, *, cwd, env=None, timeout_s=300.0):
+            seen_docker_grade_cmds.append(list(cmd))
+            return CommandResult(exit_code=0, stdout="OK", stderr="", elapsed_s=0.1)
+
+        with (
+            mock.patch("honestdiff.sandbox.check_docker_available", return_value="27.0.0"),
+            mock.patch.object(HybridSandbox, "run_agent_command", fake_agent_cmd),
+            mock.patch("honestdiff.sandbox._execute_subprocess", side_effect=fake_exec),
+        ):
+            summary = run_replay(
+                task_packs=[pack_dir],
+                harnesses=[
+                    HarnessConfig(
+                        "agy-claude",
+                        "agy:claude-sonnet-5-5-medium",
+                        skill_file=skill_file,
+                    )
+                ],
+                out_dir=out_dir,
+                trials=1,
+                sandbox_mode="hybrid",
+            )
+
+        self.assertEqual(summary["harnesses"]["agy-claude"]["outcome_counts"], {OUTCOME_PASS: 1})
+        self.assertEqual(summary["harnesses"]["agy-claude"]["total_input_tokens"], 12345)
+        self.assertEqual(summary["harnesses"]["agy-claude"]["total_output_tokens"], 321)
+        self.assertEqual(summary["harnesses"]["agy-claude"]["total_cost_usd"], 0.0)
+        self.assertEqual(seen_agents_md_during_run, [True])
+        self.assertEqual(seen_agent_cmds[0][0], "agy")
+        self.assertIn("--model", seen_agent_cmds[0])
+        self.assertIn("claude-sonnet-5-5-medium", seen_agent_cmds[0])
+
+        # Verify injected AGENTS.md did NOT leak into saved agent.patch artifact.
+        patch_artifact = out_dir / "artifacts" / "pricing-hybrid__agy-claude__t0.patch"
+        self.assertTrue(patch_artifact.is_file())
+        self.assertNotIn("AGENTS.md", patch_artifact.read_text(encoding="utf-8"))
+
+        # Verify both visible & hidden verification commands ran inside --network=none Docker.
+        self.assertEqual(len(seen_docker_grade_cmds), 2)
+        for dcmd in seen_docker_grade_cmds:
+            self.assertEqual(dcmd[:2], ["docker", "run"])
+            self.assertIn("--rm", dcmd)
+            self.assertIn("--network=none", dcmd)
+
 
 class TestParseHarnessSpec(unittest.TestCase):
     def test_parses_mock_cli_and_windows_skill_paths(self) -> None:
@@ -464,10 +568,27 @@ class TestParseHarnessSpec(unittest.TestCase):
         self.assertEqual(h3.adapter_spec, "mock:pass")
         self.assertEqual(h3.skill_file, r"C:\Users\dev\CLAUDE.md")
 
+        h4 = parse_harness_spec("agy-claude=agy:claude-sonnet-5-5-medium")
+        self.assertEqual(h4.harness_id, "agy-claude")
+        self.assertEqual(h4.adapter_spec, "agy:claude-sonnet-5-5-medium")
+        self.assertIsNone(h4.skill_file)
+
+        h5 = parse_harness_spec(r"agy-gemini=agy:gemini-4-neon-medium:C:\Users\dev\AGENTS.md")
+        self.assertEqual(h5.harness_id, "agy-gemini")
+        self.assertEqual(h5.adapter_spec, "agy:gemini-4-neon-medium")
+        self.assertEqual(h5.skill_file, r"C:\Users\dev\AGENTS.md")
+
+        h6 = parse_harness_spec("agy-default=agy")
+        self.assertEqual(h6.harness_id, "agy-default")
+        self.assertEqual(h6.adapter_spec, "agy")
+        self.assertIsNone(h6.skill_file)
+
         with self.assertRaises(ValueError):
             parse_harness_spec("missing_equals")
         with self.assertRaises(ValueError):
             parse_harness_spec("bad=unknown_adapter")
+        with self.assertRaises(ValueError):
+            parse_harness_spec("bad-agy=agy:")
 
 
 if __name__ == "__main__":

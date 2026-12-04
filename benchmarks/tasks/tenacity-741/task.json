@@ -1,0 +1,42 @@
+{
+  "base_commit": "4a74682e0186b5f2d25906aa190cd639c705a958",
+  "commit_sha": "b6201eceedfc719e996dcbc3f6c17f21011fb236",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Only treat None and 0 as no-wait so falsy callable wait strategies still run",
+    "commit_author": "Julien Danjou",
+    "commit_date": "2026-10-07T11:44:30+02:00",
+    "commit_subject": "fix: only treat None and 0 as \"no wait\" (#741)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 3.34,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 3.15,
+    "merged_at": "2026-10-07T07:54:51Z",
+    "pr_number": 741,
+    "pr_url": "https://github.com/jd/tenacity/pull/741",
+    "repo": "jd/tenacity",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 3.19,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 3.06
+  },
+  "prompt": "Fix wait strategy handling in `BaseRetrying` and `AsyncRetrying` so falsy callable wait strategies are still invoked.\n\nProblem:\nBoth synchronous and asynchronous retrying currently guard wait invocation with a truthiness check (`if not self.wait`), intended for untyped callers passing `None`, `0`, or `sum([])` to mean no wait. Because of the truthiness check, a valid callable wait strategy that evaluates as falsy (such as a callable subclass of an empty container or an object with a custom `__bool__` returning `False`) is silently skipped and sleeps 0.\n\nExpected behavior:\n- Only treat `None` and `0` as no-wait (equivalent to `wait_none()`).\n- Invoke any other callable wait strategy even when `bool(wait)` is `False`, in both sync and async retrying.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/tenacity",
+  "repo_url": "https://github.com/jd/tenacity.git",
+  "schema_version": 1,
+  "task_id": "tenacity-741",
+  "touched_src_files": [
+    "releasenotes/notes/falsy-callable-wait-3c1e7d2a9b5f4e60.yaml",
+    "tenacity/__init__.py",
+    "tenacity/asyncio/__init__.py"
+  ],
+  "touched_test_files": [
+    "tests/test_tenacity.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_tenacity.py"
+}

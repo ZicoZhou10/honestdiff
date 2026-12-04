@@ -1,0 +1,40 @@
+{
+  "base_commit": "b5dd9949baf3729a709ef8ae591eab86e72a9e46",
+  "commit_sha": "1209f3421e5057bb2525c7059c1a38ddf205ef2e",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Honor explicit escape flag on user-supplied HTMLRenderer instances in create_markdown",
+    "commit_author": "Sanjay Santhanam",
+    "commit_date": "2026-07-25T15:15:20-07:00",
+    "commit_subject": "fix: apply escape flag to a user-supplied HTML renderer",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.61,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.41,
+    "merged_at": "2026-07-25T05:11:39Z",
+    "pr_number": 471,
+    "pr_url": "https://github.com/lepture/mistune/pull/471",
+    "repo": "lepture/mistune",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.6,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.41
+  },
+  "prompt": "Fix `create_markdown()` so the `escape` flag works properly when a user supplies an `HTMLRenderer` instance (or subclass).\n\nProblem:\n`create_markdown()` only passes `escape` when constructing its own default `HTMLRenderer` for `renderer=\"html\"`. If a caller passes a custom `HTMLRenderer` instance together with an explicit `escape=False` or `escape=True`, the flag is silently ignored. At the same time, if the caller does not pass `escape` explicitly, a supplied renderer instance must keep its own escape setting rather than being overwritten.\n\nExpected behavior:\n- Default `escape` to `None` in `create_markdown()` so omitted vs explicit `True`/`False` can be distinguished.\n- When `renderer=\"html\"`, default escaping to `True` unless overridden by `escape`.\n- When an `HTMLRenderer` instance is passed and `escape` is explicitly `True` or `False`, apply that setting to the renderer; when `escape` is `None`, preserve the renderer's existing escape setting.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/mistune",
+  "repo_url": "https://github.com/lepture/mistune.git",
+  "schema_version": 1,
+  "task_id": "mistune-471",
+  "touched_src_files": [
+    "src/mistune/__init__.py"
+  ],
+  "touched_test_files": [
+    "tests/test_misc.py"
+  ],
+  "verify_cmd": "python -m unittest tests/test_misc.py"
+}

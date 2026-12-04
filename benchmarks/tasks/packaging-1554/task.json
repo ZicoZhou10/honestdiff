@@ -1,0 +1,42 @@
+{
+  "base_commit": "dec6213e562b69ffb680d5b9a82a899fafe4dc02",
+  "commit_sha": "f91ea7931fa551eb498ca2cdf5644dbbf20bcbc6",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Defer fallback message formatting on InvalidMarker and InvalidRequirement",
+    "commit_author": "Evo",
+    "commit_date": "2026-11-19T03:47:38+08:00",
+    "commit_subject": "fix: defer formatting parse exception messages (#1554)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 10.59,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 10.21,
+    "merged_at": "2026-11-18T19:47:38Z",
+    "pr_number": 1554,
+    "pr_url": "https://github.com/pypa/packaging/pull/1554",
+    "repo": "pypa/packaging",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 10.33,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 9.94
+  },
+  "prompt": "Fix eager message formatting during initialization of `InvalidMarker` and `InvalidRequirement`.\n\nProblem:\nBoth `InvalidMarker.__init__` and `InvalidRequirement.__init__` currently compute `self.message` eagerly via `str(self)` when `message` is not passed explicitly. This breaks two valid `ValueError` construction patterns:\n1. Subclasses whose `__str__` relies on attributes assigned after `super().__init__(...)`.\n2. Exception arguments whose `__str__` cannot be evaluated until after construction.\n\nExpected behavior:\n- Defer computing the fallback `message` attribute until first access, while preserving explicitly passed `message`, `source`, and `span` diagnostics.\n- Ensure the fallback `message` reflects the base `ValueError` formatting of `args` rather than invoking a subclass's overridden `__str__`.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/packaging",
+  "repo_url": "https://github.com/pypa/packaging.git",
+  "schema_version": 1,
+  "task_id": "packaging-1554",
+  "touched_src_files": [
+    "src/packaging/markers.py",
+    "src/packaging/requirements.py"
+  ],
+  "touched_test_files": [
+    "tests/test_markers.py",
+    "tests/test_requirements.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_markers.py tests/test_requirements.py"
+}

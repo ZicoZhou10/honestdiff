@@ -1,0 +1,40 @@
+{
+  "base_commit": "dfd33df4d2d31a1abc3e9adfa339036128ead0c4",
+  "commit_sha": "3ae7b78acab973f8e7b0bdcd8c35ee7184b19ba4",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Respect false values for the r_ve flag in the @validator decorator",
+    "commit_author": "xiehuanyi",
+    "commit_date": "2026-10-12T01:25:18+03:00",
+    "commit_subject": "Respect false values for the validation error raise flag",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.81,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.64,
+    "merged_at": "2026-10-22T06:08:51Z",
+    "pr_number": 507,
+    "pr_url": "https://github.com/python-validators/validators/pull/507",
+    "repo": "python-validators/validators",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.68,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.61
+  },
+  "prompt": "Fix the `@validator` decorator in `validators.utils` so passing `r_ve=False` does not raise `ValidationError`.\n\nProblem:\nThe wrapper in `@validator` currently checks only whether `'r_ve'` is present in `kwargs` (`if 'r_ve' in kwargs: raise_validation_error = True`), ignoring the actual boolean value passed. As a result, calling any validator with `r_ve=False` raises `ValidationError` on invalid input instead of returning the `ValidationError` object.\n\nExpected behavior:\n- Pop `r_ve` from `kwargs` and respect its boolean value (`False` returns `ValidationError`; `True` raises `ValidationError`).\n- Preserve the `RAISE_VALIDATION_ERROR=\"True\"` environment variable override.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/validators",
+  "repo_url": "https://github.com/python-validators/validators.git",
+  "schema_version": 1,
+  "task_id": "validators-507",
+  "touched_src_files": [
+    "src/validators/utils.py"
+  ],
+  "touched_test_files": [
+    "tests/test_validation_failure.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_validation_failure.py"
+}

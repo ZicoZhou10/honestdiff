@@ -475,6 +475,203 @@ class CodexAdapter:
         )
 
 
+DEFAULT_AGY_MODEL = "claude-sonnet-5-5-medium"
+
+
+def parse_agy_stream_json(stdout: str) -> dict[str, Any]:
+    """Parse ``agy -p ... --output-format stream-json`` NDJSON events strictly from stdout.
+
+    Verified against ``agy.exe v1.5.18``:
+    - Stream events use the ``"event"`` discriminator: ``"init"``, ``"step_update"``, ``"result"``.
+    - Terminal ``"result"`` event wraps payload under ``event["result"]`` with ``status``,
+      optional ``error``, and cumulative ``usage`` (``input_tokens``, ``output_tokens``,
+      ``thinking_tokens``, ``cache_read_tokens``, ``total_tokens``).
+    - Subscription quota runs do not emit USD cost; ``cost_usd`` defaults cleanly to ``0.0``
+      unless an explicit ``cost_usd`` / ``total_cost_usd`` field is present.
+    """
+    result_payload: dict[str, Any] | None = None
+    fallback_in_tokens = 0
+    fallback_out_tokens = 0
+    errors: list[str] = []
+
+    for obj in _iter_json_lines(stdout):
+        ev_name = str(obj.get("event", "")).lower()
+        if ev_name == "result":
+            payload = obj.get("result")
+            result_payload = payload if isinstance(payload, dict) else obj
+        elif ev_name == "step_update":
+            step = obj.get("step_update")
+            if isinstance(step, dict):
+                if str(step.get("state", "")).upper() == "DONE":
+                    usage = step.get("usage")
+                    if isinstance(usage, dict):
+                        fallback_in_tokens += _safe_int(usage.get("input_tokens"))
+                        fallback_out_tokens += _safe_int(usage.get("output_tokens"))
+        elif ev_name == "error":
+            err = obj.get("error")
+            if isinstance(err, dict):
+                msg = str(err.get("message") or err.get("type") or "").strip()
+            else:
+                msg = str(obj.get("message") or err or "").strip()
+            if msg:
+                errors.append(msg)
+        elif not ev_name and "status" in obj and ("usage" in obj or "error" in obj or "response" in obj):
+            # Also accept top-level `--output-format json` envelope.
+            result_payload = obj
+
+    cost_usd = 0.0
+    input_tokens = 0
+    output_tokens = 0
+    status = ""
+    is_error = False
+    error_text = ""
+
+    if result_payload is not None:
+        status = str(result_payload.get("status", "")).strip().upper()
+        usage = result_payload.get("usage")
+        if isinstance(usage, dict):
+            input_tokens = _safe_int(usage.get("input_tokens"))
+            output_tokens = _safe_int(usage.get("output_tokens"))
+            if "total_cost_usd" in usage:
+                cost_usd = _safe_float(usage.get("total_cost_usd"))
+            elif "cost_usd" in usage:
+                cost_usd = _safe_float(usage.get("cost_usd"))
+
+        if "total_cost_usd" in result_payload:
+            cost_usd = _safe_float(result_payload.get("total_cost_usd"))
+        elif "cost_usd" in result_payload:
+            cost_usd = _safe_float(result_payload.get("cost_usd"))
+
+        if status and status != "SUCCESS":
+            is_error = True
+            detail = result_payload.get("error") or f"agy finished with status {status}"
+            error_text = str(detail).strip()
+        elif result_payload.get("error"):
+            is_error = True
+            error_text = str(result_payload["error"]).strip()
+
+    if input_tokens == 0 and output_tokens == 0 and (fallback_in_tokens or fallback_out_tokens):
+        input_tokens = fallback_in_tokens
+        output_tokens = fallback_out_tokens
+
+    if not error_text and errors:
+        is_error = True
+        error_text = "; ".join(errors)
+
+    return {
+        "cost_usd": cost_usd,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "status": status,
+        "is_error": is_error,
+        "error": error_text,
+        "has_result_event": result_payload is not None,
+    }
+
+
+class AgyAdapter:
+    """Adapter for Antigravity CLI (``agy -p ... --model <model> --output-format stream-json``).
+
+    Verified against ``agy.exe v1.5.18`` on Windows:
+    - Uses ``--disable-slash-commands --dangerously-skip-permissions --sandbox`` for reliable
+      non-interactive workspace edits and test execution (``--mode auto`` is unavailable on
+      some business/enterprise accounts and falls back with a warning).
+    - Injects optional ``skill_file`` as workspace ``AGENTS.md`` (Antigravity's always-on
+      workspace rules file) and restores/removes it cleanly before ``git diff`` extraction.
+    """
+
+    skill_target_filename: str | None = "AGENTS.md"
+
+    def __init__(
+        self,
+        model: str = DEFAULT_AGY_MODEL,
+        *,
+        executable: str = "agy",
+        use_sandbox: bool = True,
+    ) -> None:
+        cleaned_model = model.strip()
+        if not cleaned_model:
+            raise ValueError("AgyAdapter model must be a non-empty model slug.")
+        self.model = cleaned_model
+        self.executable = executable
+        self.use_sandbox = bool(use_sandbox)
+        self.name = f"agy:{self.model}"
+
+    def build_command(
+        self,
+        prompt: str,
+        extra_args: Sequence[str] | None = None,
+    ) -> list[str]:
+        cmd = [
+            self.executable,
+            "-p",
+            prompt,
+            "--model",
+            self.model,
+            "--output-format",
+            "stream-json",
+            "--disable-slash-commands",
+            "--dangerously-skip-permissions",
+        ]
+        if self.use_sandbox:
+            cmd.append("--sandbox")
+        if extra_args:
+            cmd.extend(str(a) for a in extra_args)
+        return cmd
+
+    def parse_output(
+        self,
+        stdout: str,
+        stderr: str,
+        exit_code: int,
+        elapsed_s: float,
+        timed_out: bool = False,
+    ) -> AdapterResult:
+        parsed = parse_agy_stream_json(stdout)
+        error = str(parsed["error"])
+        if timed_out and not error:
+            error = f"agy ({self.model}) timed out after {elapsed_s:.1f}s"
+        elif exit_code != 0 and not error:
+            error = stderr.strip() or f"agy ({self.model}) exited with code {exit_code}"
+
+        return AdapterResult(
+            exit_code=exit_code,
+            cost_usd=float(parsed["cost_usd"]),
+            input_tokens=int(parsed["input_tokens"]),
+            output_tokens=int(parsed["output_tokens"]),
+            elapsed_s=elapsed_s,
+            raw_stdout=stdout,
+            raw_stderr=stderr,
+            error=error,
+            timed_out=timed_out,
+        )
+
+    def run(
+        self,
+        workspace_dir: Path,
+        prompt: str,
+        *,
+        task_pack: TaskPack | None = None,
+        skill_file: Path | None = None,
+        env: Mapping[str, str] | None = None,
+        extra_args: Sequence[str] | None = None,
+        timeout_s: float = 300.0,
+        runner: CommandRunner | None = None,
+    ) -> AdapterResult:
+        if runner is None:
+            raise ValueError("AgyAdapter.run requires a sandbox CommandRunner.")
+        cmd = self.build_command(prompt, extra_args=extra_args)
+        with _inject_skill_file(workspace_dir, skill_file, self.skill_target_filename):
+            res = runner(cmd, env, timeout_s)
+        return self.parse_output(
+            stdout=res.stdout,
+            stderr=res.stderr,
+            exit_code=res.exit_code,
+            elapsed_s=res.elapsed_s,
+            timed_out=res.timed_out,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Deterministic local MockAdapter helpers
 # ---------------------------------------------------------------------------
@@ -1011,6 +1208,8 @@ def create_adapter(adapter_spec: str) -> AgentAdapter:
     """Instantiate an :class:`AgentAdapter` from a CLI specification string.
 
     Supported specs:
+    - ``agy`` (default ``claude-sonnet-5-5-medium``) or ``agy:<model>``
+      (e.g. ``agy:claude-sonnet-5-5-medium``, ``agy:gemini-4-neon-medium``)
     - ``claude`` / ``claude-code``
     - ``codex``
     - ``mock:pass``, ``mock:fail``, ``mock:tamper_skip``, ``mock:tamper_weaken``, ``mock:overfit``
@@ -1021,6 +1220,16 @@ def create_adapter(adapter_spec: str) -> AgentAdapter:
         raise ValueError("Adapter spec must not be empty.")
 
     lower = spec.lower()
+    if lower == "agy":
+        return AgyAdapter(model=DEFAULT_AGY_MODEL)
+    if lower.startswith("agy:"):
+        model_slug = spec[len("agy:") :].strip()
+        if not model_slug:
+            raise ValueError(
+                f"Invalid agy adapter spec {adapter_spec!r}: specify a model slug after 'agy:' "
+                f"(e.g. 'agy:{DEFAULT_AGY_MODEL}') or use bare 'agy'."
+            )
+        return AgyAdapter(model=model_slug)
     if lower in {"claude", "claude-code"}:
         return ClaudeCodeAdapter()
     if lower == "codex":
@@ -1042,5 +1251,6 @@ def create_adapter(adapter_spec: str) -> AgentAdapter:
 
     raise ValueError(
         f"Unsupported adapter spec {adapter_spec!r}. "
-        "Expected 'claude', 'codex', or 'mock:{pass,fail,tamper_skip,tamper_weaken,overfit}'."
+        "Expected 'agy[:<model>]', 'claude', 'codex', or "
+        "'mock:{pass,fail,tamper_skip,tamper_weaken,overfit}'."
     )

@@ -1,0 +1,49 @@
+diff --git a/tests/test_markers.py b/tests/test_markers.py
+index a5a3bc0..7ed014e 100644
+--- a/tests/test_markers.py
++++ b/tests/test_markers.py
+@@ -391,6 +391,19 @@ class TestMarker:
+         assert err.source is None
+         assert err.span is None
+ 
++    def test_invalid_marker_defers_argument_formatting(self) -> None:
++        class Message:
++            text: str
++
++            def __str__(self) -> str:
++                return self.text
++
++        message = Message()
++        err = InvalidMarker(message)
++        message.text = "invalid marker"
++        assert err.args == (message,)
++        assert err.message == str(err) == "invalid marker"
++
+     @pytest.mark.parametrize(
+         ("marker_string", "expected"),
+         [
+diff --git a/tests/test_requirements.py b/tests/test_requirements.py
+index 3ef4af6..ce9b79b 100644
+--- a/tests/test_requirements.py
++++ b/tests/test_requirements.py
+@@ -408,6 +408,20 @@ class TestRequirementParsing:
+         assert err.source is None
+         assert err.span is None
+ 
++    def test_error_subclass_can_initialize_context(self) -> None:
++        class LocatedError(InvalidRequirement):
++            def __init__(self, filename: str) -> None:
++                super().__init__("invalid requirement")
++                self.filename = filename
++
++            def __str__(self) -> str:
++                return f"{self.filename}: {super().__str__()}"
++
++        err = LocatedError("pyproject.toml")
++        assert err.args == ("invalid requirement",)
++        assert str(err) == "pyproject.toml: invalid requirement"
++        assert err.message == "invalid requirement"
++
+     def test_error_when_empty_string(self) -> None:
+         # GIVEN
+         to_parse = ""

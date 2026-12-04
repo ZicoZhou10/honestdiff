@@ -1,0 +1,41 @@
+{
+  "base_commit": "0224f79fc75efadaafe24dbab9deee2ff616ecd7",
+  "commit_sha": "4d6b10d28b7af1b0a64e19cd2a709d519f2e06f4",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Fix distribution tracking when load_setuptools_entrypoints declines or renames a plugin",
+    "commit_author": "Muhammad Sibtain Asad",
+    "commit_date": "2026-10-21T08:02:31+05:00",
+    "commit_subject": "Fix declined entry point distribution tracking",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.99,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.74,
+    "merged_at": "2026-10-21T16:15:39Z",
+    "pr_number": 809,
+    "pr_url": "https://github.com/pytest-dev/pluggy/pull/809",
+    "repo": "pytest-dev/pluggy",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.91,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.75
+  },
+  "prompt": "Fix `PluginManager.load_setuptools_entrypoints()` when `self.register()` declines or renames a loaded entry point plugin.\n\nProblem:\n`load_setuptools_entrypoints()` currently ignores the return value of `self.register(plugin, name=ep.name)`: it always records the distribution under `ep.name` and increments the loaded plugin count. If `register()` declines registration (returning `None`) or registers the plugin under a different name, the returned count is wrong and `list_plugin_distributions()` later fails or misattributes distributions.\n\nExpected behavior:\n- If `self.register(plugin, name=ep.name)` returns `None`, do not record the distribution and do not increment the loaded count.\n- Otherwise, record the distribution under the actual plugin name returned by `self.register(...)`.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/pluggy",
+  "repo_url": "https://github.com/pytest-dev/pluggy.git",
+  "schema_version": 1,
+  "task_id": "pluggy-809",
+  "touched_src_files": [
+    "changelog/807.bugfix.rst",
+    "src/pluggy/_manager.py"
+  ],
+  "touched_test_files": [
+    "testing/test_pluginmanager.py"
+  ],
+  "verify_cmd": "python -m pytest -q testing/test_pluginmanager.py"
+}

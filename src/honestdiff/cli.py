@@ -235,7 +235,8 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="NAME=SPEC[:SKILL_PATH]",
         help=(
             "Agent harness to evaluate (repeatable), e.g. 'base=claude', "
-            "'skill=claude:CLAUDE.md', or 'pass=mock:pass'."
+            "'skill=claude:CLAUDE.md', 'agy-claude=agy:claude-sonnet-5-5-medium', "
+            "'agy-gemini=agy:gemini-4-neon-medium', or 'pass=mock:pass'."
         ),
     )
     replay_parser.add_argument(
@@ -252,9 +253,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     replay_parser.add_argument(
         "--sandbox",
-        choices=("docker", "unsafe-local-clone"),
+        choices=("docker", "hybrid", "unsafe-local-clone"),
         default=None,
-        help="Sandbox backend (default: docker; ephemeral --rm --network=none non-root container).",
+        help=(
+            "Sandbox backend (default: docker). 'docker' runs agent + grading in ephemeral "
+            "--rm --network=none containers; 'hybrid' runs host-authenticated agent CLIs "
+            "(e.g. agy/codex) in an isolated local clone and grades inside --network=none Docker; "
+            "'unsafe-local-clone' runs both phases in separate isolated local clones."
+        ),
     )
     replay_parser.add_argument(
         "--unsafe-local-clone",
@@ -298,14 +304,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--baseline",
         default=None,
         metavar="HARNESS",
-        help="Baseline harness name for paired bootstrap 95% CI comparisons (default: first harness).",
+        help="Baseline harness name for paired bootstrap 95%% CI comparisons (default: first harness).",
     )
     replay_parser.add_argument(
         "--docker-image",
         dest="docker_image",
         default=None,
         metavar="IMAGE",
-        help="Docker image for --sandbox docker (default: honestdiff-python:3.11).",
+        help="Docker image for --sandbox docker or hybrid (default: honestdiff-python:3.11).",
     )
     return parser
 
@@ -398,10 +404,10 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     from honestdiff.sandbox import DEFAULT_DOCKER_IMAGE, SandboxError
     from honestdiff.stats import format_replay_markdown
 
-    if args.unsafe_local_clone and args.sandbox == "docker":
+    if args.unsafe_local_clone and args.sandbox in ("docker", "hybrid"):
         _safe_write(
             sys.stderr,
-            "honestdiff replay error: cannot combine --sandbox docker with --unsafe-local-clone.\n",
+            f"honestdiff replay error: cannot combine --sandbox {args.sandbox} with --unsafe-local-clone.\n",
         )
         return 1
 

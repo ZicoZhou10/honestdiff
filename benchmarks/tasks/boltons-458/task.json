@@ -1,0 +1,41 @@
+{
+  "base_commit": "d45cc414e33aa4e08a73e0993574df4397e2e9db",
+  "commit_sha": "a1ea1030ed85137e999c0bd9b11d16368d3ab241",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Materialize iterables in OrderedMultiDict.addlist so one-shot iterators work",
+    "commit_author": "KBS",
+    "commit_date": "2026-09-07T17:41:34+09:00",
+    "commit_subject": "dictutils: preserve iterator values in addlist (#458)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.92,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.65,
+    "merged_at": "2026-09-07T02:26:52Z",
+    "pr_number": 458,
+    "pr_url": "https://github.com/mahmoud/boltons/pull/458",
+    "repo": "mahmoud/boltons",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.74,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.67
+  },
+  "prompt": "Fix `OrderedMultiDict.addlist()` failing on one-shot iterators and generators.\n\nProblem:\n`OrderedMultiDict.addlist(k, v)` (in `boltons/dictutils.py`, and its copy in `boltons/urlutils.py`) documents that general iterables are supported, but its implementation iterates over `v` twice. Passing a one-shot iterator or generator exhausts it on the first pass, leaving the `OrderedMultiDict` internally inconsistent (`keys()` shows the key while `getlist()` is empty and `get()` fails). Additionally, an empty generator evaluates as truthy, so `if not v: return` does not exit early and records a key with no values.\n\nExpected behavior:\n- Support non-empty and empty one-shot iterators/generators cleanly in `addlist()` without leaving internal state inconsistent.\n- Keep `dictutils` and `urlutils` consistent.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/boltons",
+  "repo_url": "https://github.com/mahmoud/boltons.git",
+  "schema_version": 1,
+  "task_id": "boltons-458",
+  "touched_src_files": [
+    "boltons/dictutils.py",
+    "boltons/urlutils.py"
+  ],
+  "touched_test_files": [
+    "tests/test_dictutils.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_dictutils.py"
+}

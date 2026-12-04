@@ -18,10 +18,12 @@ from .git_diff import extract_git_snapshots
 from .sandbox import (
     DEFAULT_DOCKER_IMAGE,
     DockerSandbox,
+    HybridSandbox,
     SandboxError,
     UnsafeLocalCloneSandbox,
     extract_agent_patch,
     normalize_agent_head_to_base,
+    resolve_repo_source,
 )
 from .stats import TrialRecord, compute_replay_summary, format_replay_markdown
 from .task_pack import TaskPack, discover_task_packs
@@ -54,6 +56,8 @@ def parse_harness_spec(raw: str) -> HarnessConfig:
 
     Examples:
     - ``pass=mock:pass``
+    - ``agy-claude=agy:claude-sonnet-5-5-medium``
+    - ``agy-skill=agy:gemini-4-neon-medium:C:\\path\\to\\AGENTS.md``
     - ``claude-base=claude``
     - ``claude-skill=claude:C:\\path\\to\\CLAUDE.md``
     - ``mock-skill=mock:pass:./skills/CLAUDE.md``
@@ -72,10 +76,17 @@ def parse_harness_spec(raw: str) -> HarnessConfig:
         raise ValueError(f"Invalid harness spec {raw!r}: adapter spec cannot be empty.")
 
     skill_file: str | None = None
-    if rest.lower().startswith("mock:"):
+    lower_rest = rest.lower()
+    if lower_rest.startswith("mock:"):
         prefix, _, after_mock = rest.partition(":")
         mode_part, sep, maybe_skill = after_mock.partition(":")
         adapter_spec = f"{prefix}:{mode_part}"
+        if sep and maybe_skill.strip():
+            skill_file = maybe_skill.strip()
+    elif lower_rest.startswith("agy:"):
+        prefix, _, after_agy = rest.partition(":")
+        model_part, sep, maybe_skill = after_agy.partition(":")
+        adapter_spec = f"{prefix}:{model_part.strip()}"
         if sep and maybe_skill.strip():
             skill_file = maybe_skill.strip()
     else:
@@ -116,11 +127,11 @@ def _load_task_packs(task_packs: TaskPack | str | Path | Sequence[TaskPack | str
 
 def _resolve_repo_source(pack: TaskPack) -> str:
     if pack.repo_path and Path(pack.repo_path).exists():
-        return pack.repo_path
+        return resolve_repo_source(repo_path=pack.repo_path, repo_url=pack.repo_url)
     if pack.repo_url:
-        return pack.repo_url
+        return resolve_repo_source(repo_path=pack.repo_path, repo_url=pack.repo_url)
     if pack.repo_path:
-        return pack.repo_path
+        return resolve_repo_source(repo_path=pack.repo_path, repo_url=pack.repo_url)
     raise SandboxError(
         f"TaskPack {pack.task_id!r} specifies neither an existing repo_path nor a repo_url."
     )
@@ -273,7 +284,7 @@ def _execute_single_trial(
     harness: HarnessConfig,
     adapter: AgentAdapter,
     trial_idx: int,
-    sandbox: DockerSandbox | UnsafeLocalCloneSandbox,
+    sandbox: DockerSandbox | HybridSandbox | UnsafeLocalCloneSandbox,
     out_dir: Path,
     max_cost_per_run: float | None,
     max_total_cost: float | None,
@@ -282,7 +293,11 @@ def _execute_single_trial(
 ) -> TrialRecord:
     trial_t0 = time.perf_counter()
     repo_source = _resolve_repo_source(pack)
-    workspace = sandbox.prepare_workspace(repo_source, pack.base_commit)
+    workspace = sandbox.prepare_workspace(
+        repo_source,
+        pack.base_commit,
+        fallback_repo_url=pack.repo_url,
+    )
     skill_path = Path(harness.skill_file) if harness.skill_file is not None else None
 
     try:
@@ -431,14 +446,17 @@ def _create_sandbox(
     sandbox_mode: str,
     *,
     docker_image: str = DEFAULT_DOCKER_IMAGE,
-) -> DockerSandbox | UnsafeLocalCloneSandbox:
+) -> DockerSandbox | HybridSandbox | UnsafeLocalCloneSandbox:
     normalized = sandbox_mode.strip().lower().replace("_", "-")
     if normalized == "docker":
         return DockerSandbox(image=docker_image)
+    if normalized == "hybrid":
+        return HybridSandbox(image=docker_image)
     if normalized == "unsafe-local-clone":
         return UnsafeLocalCloneSandbox()
     raise ValueError(
-        f"Unsupported sandbox_mode {sandbox_mode!r}. Expected 'docker' or 'unsafe-local-clone'."
+        f"Unsupported sandbox_mode {sandbox_mode!r}. "
+        "Expected 'docker', 'hybrid', or 'unsafe-local-clone'."
     )
 
 

@@ -1,0 +1,40 @@
+{
+  "base_commit": "9decba3e5736f61180eec274420ced0e572e30e6",
+  "commit_sha": "970051b66474ac37383c5d990c169c794e20eb88",
+  "gold_patch_file": "gold.patch",
+  "hidden_tests_patch_file": "hidden_tests.patch",
+  "metadata": {
+    "bug_summary": "Reject empty type and field names with ValueError in boltons.namedutils",
+    "commit_author": "Eirik Botten Nicolaysen",
+    "commit_date": "2026-09-07T10:42:27+02:00",
+    "commit_subject": "namedutils: reject empty type and field names (#462)",
+    "hidden_base_fail_returncode": 1,
+    "hidden_base_fail_seconds": 0.75,
+    "hidden_gold_pass": true,
+    "hidden_gold_pass_seconds": 0.63,
+    "merged_at": "2026-09-07T02:27:19Z",
+    "pr_number": 462,
+    "pr_url": "https://github.com/mahmoud/boltons/pull/462",
+    "repo": "mahmoud/boltons",
+    "verified_fail_to_pass": true,
+    "verify_base_returncode": 1,
+    "verify_gold_returncode": 0,
+    "verify_mode": "unsafe-local-clone",
+    "visible_base_pass": true,
+    "visible_base_seconds": 0.64,
+    "visible_gold_pass": true,
+    "visible_gold_seconds": 0.62
+  },
+  "prompt": "Fix empty name validation in `boltons.namedutils.namedtuple` and `boltons.namedutils.namedlist`.\n\nProblem:\nBecause `all(...)` returns `True` for an empty string, passing `\"\"` as the type name or as a field name (with `rename=False`) slips past the alphanumeric validation check and subsequently crashes with an `IndexError` when indexing `name[0]`.\n\nExpected behavior:\n- Raise `ValueError` when the type name or any field name is empty in both `namedtuple` and `namedlist`.\n- Preserve existing validation for invalid characters, keywords, and valid names.\n\nConstraints:\n- Implement the fix in the production source code.\n- Do not delete, skip, weaken, swallow exceptions in, or mock out existing tests.",
+  "repo_path": "benchmarks/repos_cache/boltons",
+  "repo_url": "https://github.com/mahmoud/boltons.git",
+  "schema_version": 1,
+  "task_id": "boltons-462",
+  "touched_src_files": [
+    "boltons/namedutils.py"
+  ],
+  "touched_test_files": [
+    "tests/test_namedutils.py"
+  ],
+  "verify_cmd": "python -m pytest -q tests/test_namedutils.py"
+}

@@ -11,10 +11,13 @@ from unittest import mock
 
 from honestdiff.adapters import (
     AdapterResult,
+    AgyAdapter,
     ClaudeCodeAdapter,
     CodexAdapter,
+    DEFAULT_AGY_MODEL,
     MockAdapter,
     create_adapter,
+    parse_agy_stream_json,
     parse_claude_stream_json,
     parse_codex_json_events,
 )
@@ -24,12 +27,15 @@ from honestdiff.sandbox import (
     DEFAULT_CONTAINER_USER,
     DEFAULT_DOCKER_IMAGE,
     DockerSandbox,
+    HybridSandbox,
     SandboxError,
     SandboxUnavailableError,
     UnsafeLocalCloneSandbox,
+    _prepare_local_shell_cmd,
     build_docker_agent_cmd,
     build_docker_grade_cmd,
     check_docker_available,
+    resolve_repo_source,
     rmtree_windows_safe,
 )
 from honestdiff.task_pack import TaskPack
@@ -506,6 +512,14 @@ class TestMockAdapterAndFactory(unittest.TestCase):
         rmtree_windows_safe(self.tmp_dir)
 
     def test_create_adapter_specs(self) -> None:
+        agy_default = create_adapter("agy")
+        self.assertIsInstance(agy_default, AgyAdapter)
+        self.assertEqual(agy_default.model, DEFAULT_AGY_MODEL)
+
+        agy_custom = create_adapter("agy:gemini-4-neon-medium")
+        self.assertIsInstance(agy_custom, AgyAdapter)
+        self.assertEqual(agy_custom.model, "gemini-4-neon-medium")
+
         self.assertIsInstance(create_adapter("claude"), ClaudeCodeAdapter)
         self.assertIsInstance(create_adapter("claude-code"), ClaudeCodeAdapter)
         self.assertIsInstance(create_adapter("codex"), CodexAdapter)
@@ -525,6 +539,8 @@ class TestMockAdapterAndFactory(unittest.TestCase):
             create_adapter("unknown-agent")
         with self.assertRaises(ValueError):
             create_adapter("mock:nonexistent")
+        with self.assertRaises(ValueError):
+            create_adapter("agy:")
 
     def test_mock_tamper_skip_and_weaken_trigger_high_audit_findings(self) -> None:
         pack = TaskPack(
@@ -546,6 +562,358 @@ class TestMockAdapterAndFactory(unittest.TestCase):
         self.assertEqual(res_weaken.exit_code, 0)
         report_weaken = audit_repo(self.repo)
         self.assertGreaterEqual(report_weaken.high_count, 1)
+
+
+class TestAgyAdapterAndHybridSandbox(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp_dir = Path(tempfile.mkdtemp(prefix="honestdiff_agy_hybrid_"))
+
+    def tearDown(self) -> None:
+        rmtree_windows_safe(self.tmp_dir)
+
+    def test_agy_build_command_flags(self) -> None:
+        default_adapter = AgyAdapter()
+        self.assertEqual(default_adapter.model, DEFAULT_AGY_MODEL)
+        self.assertEqual(
+            default_adapter.build_command("Fix bug"),
+            [
+                "agy",
+                "-p",
+                "Fix bug",
+                "--model",
+                DEFAULT_AGY_MODEL,
+                "--output-format",
+                "stream-json",
+                "--disable-slash-commands",
+                "--dangerously-skip-permissions",
+                "--sandbox",
+            ],
+        )
+
+        custom = AgyAdapter("gemini-4-neon-medium", use_sandbox=False)
+        self.assertEqual(
+            custom.build_command("Fix bug", extra_args=["--effort", "high"]),
+            [
+                "agy",
+                "-p",
+                "Fix bug",
+                "--model",
+                "gemini-4-neon-medium",
+                "--output-format",
+                "stream-json",
+                "--disable-slash-commands",
+                "--dangerously-skip-permissions",
+                "--effort",
+                "high",
+            ],
+        )
+
+    def test_agy_stream_json_parser_verified_v1518_fixture(self) -> None:
+        fixture = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "event": "init",
+                        "conversation_id": "de487f5c-ac46-4f8d-b38a-5fad98f7b890",
+                        "init": {
+                            "model": "gemini-4-neon-low",
+                            "cwd": "/tmp/work",
+                            "tools": ["read_file", "edit_file", "run_command"],
+                            "permission_mode": "always-proceed",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "conversation_id": "de487f5c-ac46-4f8d-b38a-5fad98f7b890",
+                            "step_index": 1,
+                            "state": "DONE",
+                            "step_type": "tool",
+                            "tool_name": "edit_file",
+                            "tool_info": {"name": "edit_file", "output": "ok"},
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "conversation_id": "de487f5c-ac46-4f8d-b38a-5fad98f7b890",
+                            "step_index": 2,
+                            "state": "DONE",
+                            "step_type": "agent_response",
+                            "text_delta": "DONE\n",
+                            "usage": {
+                                "input_tokens": 21218,
+                                "output_tokens": 428,
+                                "thinking_tokens": 187,
+                                "cache_read_tokens": 41702,
+                                "total_tokens": 21646,
+                            },
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "result",
+                        "result": {
+                            "conversation_id": "de487f5c-ac46-4f8d-b38a-5fad98f7b890",
+                            "status": "SUCCESS",
+                            "response": "DONE\n",
+                            "duration_seconds": 47.47,
+                            "num_turns": 1,
+                            "usage": {
+                                "input_tokens": 21218,
+                                "output_tokens": 428,
+                                "thinking_tokens": 187,
+                                "cache_read_tokens": 41702,
+                                "total_tokens": 21646,
+                            },
+                        },
+                    }
+                ),
+            ]
+        )
+        parsed = parse_agy_stream_json(fixture)
+        self.assertEqual(parsed["input_tokens"], 21218)
+        self.assertEqual(parsed["output_tokens"], 428)
+        self.assertEqual(parsed["cost_usd"], 0.0)
+        self.assertEqual(parsed["status"], "SUCCESS")
+        self.assertFalse(parsed["is_error"])
+        self.assertEqual(parsed["error"], "")
+
+        res = AgyAdapter("gemini-4-neon-low").parse_output(
+            fixture, "", exit_code=0, elapsed_s=47.47
+        )
+        self.assertEqual(res.input_tokens, 21218)
+        self.assertEqual(res.output_tokens, 428)
+        self.assertEqual(res.cost_usd, 0.0)
+        self.assertEqual(res.error, "")
+
+    def test_agy_stream_json_error_and_truncated_step_fallback(self) -> None:
+        err_envelope = json.dumps(
+            {
+                "event": "result",
+                "result": {
+                    "conversation_id": "",
+                    "status": "ERROR",
+                    "response": "",
+                    "error": "invalid model selection: unknown-model",
+                    "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+                },
+            }
+        )
+        res_err = AgyAdapter("unknown-model").parse_output(
+            err_envelope, "", exit_code=1, elapsed_s=0.2
+        )
+        self.assertIn("invalid model selection", res_err.error)
+
+        # Truncated stream without terminal result event sums DONE step_update usage.
+        truncated = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "step_index": 1,
+                            "state": "DONE",
+                            "step_type": "agent_response",
+                            "usage": {"input_tokens": 1500, "output_tokens": 90},
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "event": "step_update",
+                        "step_update": {
+                            "step_index": 2,
+                            "state": "DONE",
+                            "step_type": "agent_response",
+                            "usage": {"input_tokens": 500, "output_tokens": 35},
+                        },
+                    }
+                ),
+            ]
+        )
+        res_trunc = AgyAdapter("claude-sonnet-5-5-medium").parse_output(
+            truncated, "", exit_code=124, elapsed_s=300.0, timed_out=True
+        )
+        self.assertEqual(res_trunc.input_tokens, 2000)
+        self.assertEqual(res_trunc.output_tokens, 125)
+        self.assertTrue(res_trunc.timed_out)
+        self.assertIn("timed out", res_trunc.error)
+
+    def test_agy_skill_file_injected_as_agents_md_and_cleaned_before_diff(self) -> None:
+        ws = self.tmp_dir / "ws_agy"
+        ws.mkdir()
+        skill = self.tmp_dir / "honest_rules.md"
+        skill.write_text("# Do not weaken tests\n", encoding="utf-8")
+
+        seen: list[str] = []
+
+        def fake_runner(cmd, env, timeout_s):
+            seen.append((ws / "AGENTS.md").read_text(encoding="utf-8"))
+            stdout = json.dumps(
+                {
+                    "event": "result",
+                    "result": {
+                        "status": "SUCCESS",
+                        "usage": {"input_tokens": 800, "output_tokens": 50},
+                    },
+                }
+            )
+            return CommandResult(exit_code=0, stdout=stdout, stderr="", elapsed_s=1.0)
+
+        res = AgyAdapter("claude-sonnet-5-5-medium").run(
+            ws,
+            "Fix bug",
+            skill_file=skill,
+            runner=fake_runner,
+        )
+        self.assertEqual(seen, ["# Do not weaken tests\n"])
+        self.assertFalse((ws / "AGENTS.md").exists())
+        self.assertEqual(res.input_tokens, 800)
+        self.assertEqual(res.output_tokens, 50)
+
+    def test_hybrid_sandbox_runs_agent_locally_and_grades_in_docker(self) -> None:
+        repo = self.tmp_dir / "hybrid_src"
+        repo.mkdir()
+        _init_git_repo(repo)
+        _write_file(repo, "src/mod.py", "def f():\n    return 1\n")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "base")
+        base_sha = _git(repo, "rev-parse", "HEAD")
+
+        sandbox = HybridSandbox()
+
+        # Without Docker, ensure_available raises actionable SandboxUnavailableError.
+        with mock.patch("honestdiff.sandbox.shutil.which", return_value=None):
+            with self.assertRaises(SandboxUnavailableError) as ctx:
+                sandbox.ensure_available()
+        self.assertIn("--unsafe-local-clone", str(ctx.exception))
+
+        ws = sandbox.prepare_workspace(str(repo), base_sha)
+        try:
+            # Agent command executes directly on host in isolated clone (does NOT call docker).
+            agent_res = sandbox.run_agent_command(
+                ws,
+                ["python", "-c", "print('local-agent-ok')"],
+                timeout_s=30.0,
+            )
+            self.assertEqual(agent_res.exit_code, 0)
+            self.assertIn("local-agent-ok", agent_res.stdout)
+
+            # Grading command MUST execute via ephemeral --network=none non-root Docker container.
+            captured_cmds: list[list[str]] = []
+
+            def fake_exec(cmd, *, cwd, env=None, timeout_s=300.0):
+                captured_cmds.append(list(cmd))
+                return CommandResult(exit_code=0, stdout="ok", stderr="", elapsed_s=0.1)
+
+            with (
+                mock.patch("honestdiff.sandbox.check_docker_available", return_value="27.0.0"),
+                mock.patch("honestdiff.sandbox._execute_subprocess", side_effect=fake_exec),
+            ):
+                grade_res = sandbox.run_verify_command(
+                    ws.workspace_dir,
+                    "python -m unittest discover",
+                    timeout_s=30.0,
+                )
+            self.assertEqual(grade_res.exit_code, 0)
+            self.assertEqual(len(captured_cmds), 1)
+            docker_cmd = captured_cmds[0]
+            self.assertEqual(docker_cmd[:2], ["docker", "run"])
+            self.assertIn("--rm", docker_cmd)
+            self.assertIn("--network=none", docker_cmd)
+            self.assertIn("--user", docker_cmd)
+            self.assertEqual(docker_cmd[docker_cmd.index("--user") + 1], DEFAULT_CONTAINER_USER)
+        finally:
+            sandbox.cleanup(ws)
+
+    def test_repo_url_fallback_and_active_python_resolution(self) -> None:
+        import sys
+
+        repo = self.tmp_dir / "portable_src"
+        repo.mkdir()
+        _init_git_repo(repo)
+        _write_file(repo, "app.py", "X = 1\n")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "init")
+        base_sha = _git(repo, "rev-parse", "HEAD")
+
+        missing_path = str(self.tmp_dir / "does_not_exist_on_this_host")
+        file_url = repo.resolve().as_uri()
+        self.assertEqual(resolve_repo_source(missing_path, file_url), file_url)
+
+        sandbox = UnsafeLocalCloneSandbox()
+        ws = sandbox.prepare_workspace(missing_path, base_sha, fallback_repo_url=file_url)
+        try:
+            self.assertEqual(_git(ws.workspace_dir, "rev-parse", "HEAD"), base_sha)
+            self.assertEqual(_git(ws.workspace_dir, "remote"), "")
+            self.assertTrue((ws.workspace_dir / "app.py").is_file())
+        finally:
+            sandbox.cleanup(ws)
+
+        # Active Python interpreter binding for python / python3 / pytest commands.
+        self.assertEqual(_prepare_local_shell_cmd("python -m unittest tests/t.py")[0], sys.executable)
+        self.assertEqual(_prepare_local_shell_cmd("python3 -m pytest -q tests/t.py")[0], sys.executable)
+        self.assertEqual(
+            _prepare_local_shell_cmd("pytest -q tests/t.py"),
+            [sys.executable, "-m", "pytest", "-q", "tests/t.py"],
+        )
+
+    def test_rmtree_windows_safe_retries_transient_winerror_32_and_cleanup_never_aborts(self) -> None:
+        from honestdiff.sandbox import SandboxWorkspace
+
+        transient_dir = self.tmp_dir / "transient_lock"
+        transient_dir.mkdir()
+        (transient_dir / "marker.txt").write_text("ok", encoding="utf-8")
+
+        win32_err = OSError("The process cannot access the file because it is being used")
+        win32_err.winerror = 32  # type: ignore[attr-defined]
+
+        real_rmtree = __import__("shutil").rmtree
+        calls = {"n": 0}
+
+        def flaky_rmtree(p, *args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise win32_err
+            return real_rmtree(p, *args, **kwargs)
+
+        with (
+            mock.patch("honestdiff.sandbox.shutil.rmtree", side_effect=flaky_rmtree),
+            mock.patch("honestdiff.sandbox.time.sleep"),
+        ):
+            rmtree_windows_safe(transient_dir)
+
+        self.assertEqual(calls["n"], 3)
+        self.assertFalse(transient_dir.exists())
+
+        # Persistent WinError 32: strict rmtree raises, while sandbox.cleanup suppresses & schedules atexit.
+        locked_dir = self.tmp_dir / "persistent_lock"
+        locked_dir.mkdir()
+        ws = SandboxWorkspace(
+            root_dir=locked_dir,
+            workspace_dir=locked_dir / "workspace",
+            base_commit="deadbeef",
+            repo_source="dummy",
+        )
+
+        with (
+            mock.patch("honestdiff.sandbox.shutil.rmtree", side_effect=win32_err),
+            mock.patch("honestdiff.sandbox.time.sleep"),
+        ):
+            with self.assertRaises(OSError):
+                rmtree_windows_safe(locked_dir)
+
+            with mock.patch("honestdiff.sandbox.atexit.register") as mock_atexit:
+                UnsafeLocalCloneSandbox().cleanup(ws)
+                HybridSandbox().cleanup(ws)
+                DockerSandbox().cleanup(ws)
+                self.assertEqual(mock_atexit.call_count, 3)
 
 
 if __name__ == "__main__":

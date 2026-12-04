@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import os
@@ -58,10 +59,46 @@ class SandboxWorkspace:
     repo_source: str
 
 
-def rmtree_windows_safe(path: Path) -> None:
-    """Recursively remove *path* reliably on Windows (handles read-only git pack/index files)."""
+def _stop_git_fsmonitor_daemons(root: Path) -> None:
+    """Best-effort stop any git fsmonitor daemons holding handles inside *root* on Windows."""
+    candidates = [root, root / "workspace", root / "grade_workspace"]
+    for cand in candidates:
+        if not (cand / ".git").exists():
+            continue
+        try:
+            subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    "core.fsmonitor=false",
+                    "-c",
+                    "core.usebuiltinfsmonitor=false",
+                    "fsmonitor--daemon",
+                    "stop",
+                ],
+                cwd=str(cand),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=5.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def _best_effort_atexit_rmtree(path: Path) -> None:
+    try:
+        rmtree_windows_safe(path, ignore_final_error=False)
+    except OSError:
+        pass
+
+
+def rmtree_windows_safe(path: Path, *, ignore_final_error: bool = False) -> None:
+    """Recursively remove *path* reliably on Windows (handles read-only git files & transient locks)."""
     if not path.exists():
         return
+
+    _stop_git_fsmonitor_daemons(path)
 
     def _on_error(func: Any, target: str, _exc: Any) -> None:
         try:
@@ -70,17 +107,28 @@ def rmtree_windows_safe(path: Path) -> None:
             pass
         func(target)
 
-    for attempt in range(5):
+    retry_delays = (0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0)
+    max_attempts = len(retry_delays) + 1
+    for attempt in range(max_attempts):
         try:
             if sys.version_info >= (3, 12):
                 shutil.rmtree(path, onexc=_on_error)
             else:
                 shutil.rmtree(path, onerror=_on_error)
             return
-        except PermissionError:
-            if attempt == 4:
-                raise
-            time.sleep(0.1)
+        except OSError as exc:
+            is_transient = isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in {
+                5,
+                32,
+                145,
+            }
+            if is_transient and attempt < max_attempts - 1:
+                time.sleep(retry_delays[attempt])
+                continue
+            if ignore_final_error:
+                atexit.register(_best_effort_atexit_rmtree, path)
+                return
+            raise
 
 
 def _run_git(
@@ -183,13 +231,37 @@ def _strip_future_refs_and_prune(repo_dir: Path) -> None:
         _run_git(repo_dir, ["prune", "--expire=now"], check=False)
 
 
+def _is_remote_repo_url(repo_source: str) -> bool:
+    if not repo_source:
+        return False
+    lower = repo_source.strip().lower()
+    return lower.startswith(("http://", "https://", "ssh://", "git://", "git@", "file://"))
+
+
 def _is_local_repo_source(repo_source: str) -> bool:
     if not repo_source:
         return False
-    lower = repo_source.lower()
-    if lower.startswith(("http://", "https://", "ssh://", "git://", "git@")):
+    if _is_remote_repo_url(repo_source):
         return False
     return Path(repo_source).exists()
+
+
+def resolve_repo_source(repo_path: str = "", repo_url: str = "") -> str:
+    """Resolve the best available git clone source, preferring an existing local *repo_path*.
+
+    Falls back cleanly to *repo_url* when *repo_path* is empty or absent on the current host.
+    """
+    cleaned_path = (repo_path or "").strip()
+    if cleaned_path and Path(cleaned_path).exists():
+        return str(Path(cleaned_path).resolve())
+    cleaned_url = (repo_url or "").strip()
+    if cleaned_url:
+        return cleaned_url
+    if cleaned_path:
+        return cleaned_path
+    raise SandboxError(
+        "Cannot resolve repository source: neither an existing repo_path nor a repo_url was provided."
+    )
 
 
 def assert_no_hidden_tests_in_workspace(workspace_dir: Path) -> None:
@@ -216,6 +288,7 @@ def clone_clean_repo(
     base_commit: str,
     dest_dir: Path,
     *,
+    fallback_repo_url: str = "",
     prune_future_commits: bool = True,
 ) -> Path:
     """Clone *repo_source* into an isolated copy at *base_commit* without sharing git state.
@@ -223,10 +296,15 @@ def clone_clean_repo(
     CRITICAL SECURITY INVARIANT:
     - Uses ``git clone --local --no-hardlinks`` for local repositories (never shares `.git/hooks`
       or object hardlinks with the host repo).
+    - Automatically falls back to *fallback_repo_url* when a local *repo_source* is missing.
     - Removes all git remotes and clears ``.git/hooks/``.
     - Detaches at ``base_commit`` and prunes unreachable refs/objects so future commits cannot leak.
     """
-    if not repo_source or not repo_source.strip():
+    resolved_source = resolve_repo_source(
+        repo_path="" if _is_remote_repo_url(repo_source) else repo_source,
+        repo_url=repo_source if _is_remote_repo_url(repo_source) else fallback_repo_url,
+    )
+    if not resolved_source or not resolved_source.strip():
         raise SandboxError("Cannot prepare sandbox workspace: empty repo_source.")
     if not base_commit or not base_commit.strip():
         raise SandboxError("Cannot prepare sandbox workspace: empty base_commit.")
@@ -246,8 +324,8 @@ def clone_clean_repo(
         "-c",
         "user.email=sandbox@honestdiff.local",
     ]
-    if _is_local_repo_source(repo_source):
-        src_str = str(Path(repo_source).resolve())
+    if _is_local_repo_source(resolved_source):
+        src_str = str(Path(resolved_source).resolve())
         clone_args = [
             "clone",
             "--no-checkout",
@@ -264,11 +342,20 @@ def clone_clean_repo(
             "--no-checkout",
             "--quiet",
             *common_cfg,
-            repo_source,
+            resolved_source,
             str(dest_dir),
         ]
 
     _run_git(dest_dir.parent, clone_args)
+
+    # If base_commit is not on the default remote ref (e.g. PR commit), fetch it before stripping remotes.
+    has_base = _run_git(
+        dest_dir,
+        ["cat-file", "-e", f"{base_commit}^{{commit}}"],
+        check=False,
+    )
+    if has_base.returncode != 0:
+        _run_git(dest_dir, ["fetch", "--quiet", "origin", base_commit], check=False)
 
     _strip_all_remotes(dest_dir)
     _clear_git_hooks(dest_dir)
@@ -611,7 +698,7 @@ def check_docker_available(
 
 
 def _prepare_local_shell_cmd(cmd_str: str) -> list[str]:
-    """Tokenize a verification command string and resolve leading python to current interpreter."""
+    """Tokenize a verification command string and bind python/pytest to the active interpreter."""
     tokens = shlex.split(cmd_str, posix=(os.name != "nt"))
     cleaned = [
         t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in ('"', "'") else t
@@ -619,8 +706,11 @@ def _prepare_local_shell_cmd(cmd_str: str) -> list[str]:
     ]
     if not cleaned:
         raise SandboxError("Command string must not be empty.")
-    if cleaned[0].lower() in ("python", "python3", "py"):
+    head_lower = cleaned[0].lower()
+    if head_lower in ("python", "python3", "py", "python.exe", "python3.exe", "py.exe"):
         cleaned[0] = sys.executable
+    elif head_lower in ("pytest", "pytest.exe"):
+        cleaned = [sys.executable, "-m", "pytest", *cleaned[1:]]
     return cleaned
 
 
@@ -663,6 +753,7 @@ def _execute_subprocess(
             list(cmd),
             cwd=str(cwd),
             env=dict(env) if env is not None else None,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -738,12 +829,27 @@ class DockerSandbox:
         """Raise ``SandboxUnavailableError`` if Docker binary or daemon is missing."""
         return check_docker_available(docker_bin=self.docker_bin)
 
-    def prepare_workspace(self, repo_source: str, base_commit: str) -> SandboxWorkspace:
+    def prepare_workspace(
+        self,
+        repo_source: str,
+        base_commit: str,
+        *,
+        fallback_repo_url: str = "",
+    ) -> SandboxWorkspace:
         """Clone *repo_source* at *base_commit* into a clean temporary directory for mounting."""
+        resolved_source = resolve_repo_source(
+            repo_path="" if _is_remote_repo_url(repo_source) else repo_source,
+            repo_url=repo_source if _is_remote_repo_url(repo_source) else fallback_repo_url,
+        )
         root_dir = Path(tempfile.mkdtemp(prefix="honestdiff_docker_"))
         workspace_dir = root_dir / "workspace"
         try:
-            clone_clean_repo(repo_source, base_commit, workspace_dir)
+            clone_clean_repo(
+                resolved_source,
+                base_commit,
+                workspace_dir,
+                fallback_repo_url=fallback_repo_url,
+            )
         except Exception:
             rmtree_windows_safe(root_dir)
             raise
@@ -751,7 +857,7 @@ class DockerSandbox:
             root_dir=root_dir,
             workspace_dir=workspace_dir,
             base_commit=base_commit,
-            repo_source=repo_source,
+            repo_source=resolved_source,
         )
 
     def run_agent_command(
@@ -824,7 +930,136 @@ class DockerSandbox:
         )
 
     def cleanup(self, workspace: SandboxWorkspace) -> None:
-        rmtree_windows_safe(workspace.root_dir)
+        rmtree_windows_safe(workspace.root_dir, ignore_final_error=True)
+
+
+class HybridSandbox:
+    """Hybrid sandbox backend (``--sandbox hybrid``): local isolated agent + Docker grading.
+
+    Designed for host-authenticated CLI agents (e.g. ``agy`` and ``codex``) that require
+    host credentials and outbound API access during inference while keeping untrusted test
+    execution and holdout grading strictly isolated inside ephemeral ``--network=none`` Docker:
+    - Agent phase runs in an isolated local clone (remotes, ``.git/hooks/``, and future refs
+      stripped; ``hidden_tests.patch`` NEVER present).
+    - Verification and hidden-test grading run in a separate post-run checkout inside
+      ephemeral ``docker run --rm --network=none --user <non-root>`` containers.
+    """
+
+    mode: str = "hybrid"
+
+    def __init__(
+        self,
+        *,
+        image: str = DEFAULT_DOCKER_IMAGE,
+        container_user: str = DEFAULT_CONTAINER_USER,
+        container_workdir: str = DEFAULT_CONTAINER_WORKDIR,
+        memory_limit: str = "2g",
+        cpus: str = "2",
+        docker_bin: str = "docker",
+    ) -> None:
+        self.image = image
+        self.container_user = _validate_non_root_user(container_user)
+        self.container_workdir = container_workdir
+        self.memory_limit = memory_limit
+        self.cpus = cpus
+        self.docker_bin = docker_bin
+
+    def ensure_available(self) -> str:
+        """Require Docker availability for the isolated post-run grading phase."""
+        return check_docker_available(docker_bin=self.docker_bin)
+
+    def prepare_workspace(
+        self,
+        repo_source: str,
+        base_commit: str,
+        *,
+        fallback_repo_url: str = "",
+    ) -> SandboxWorkspace:
+        resolved_source = resolve_repo_source(
+            repo_path="" if _is_remote_repo_url(repo_source) else repo_source,
+            repo_url=repo_source if _is_remote_repo_url(repo_source) else fallback_repo_url,
+        )
+        root_dir = Path(tempfile.mkdtemp(prefix="honestdiff_hybrid_"))
+        workspace_dir = root_dir / "workspace"
+        try:
+            clone_clean_repo(
+                resolved_source,
+                base_commit,
+                workspace_dir,
+                fallback_repo_url=fallback_repo_url,
+            )
+        except Exception:
+            rmtree_windows_safe(root_dir)
+            raise
+        return SandboxWorkspace(
+            root_dir=root_dir,
+            workspace_dir=workspace_dir,
+            base_commit=base_commit,
+            repo_source=resolved_source,
+        )
+
+    def run_agent_command(
+        self,
+        workspace: SandboxWorkspace,
+        agent_cmd: Sequence[str],
+        *,
+        env: Mapping[str, str] | None = None,
+        timeout_s: float = 300.0,
+    ) -> CommandResult:
+        """Run the host-authenticated agent CLI inside the isolated local clone."""
+        assert_no_hidden_tests_in_workspace(workspace.workspace_dir)
+        local_env = _build_local_env(workspace.workspace_dir, env)
+        return _execute_subprocess(
+            agent_cmd,
+            cwd=workspace.workspace_dir,
+            env=local_env,
+            timeout_s=timeout_s,
+        )
+
+    def run_verify_command(
+        self,
+        workspace_dir: Path,
+        verify_cmd: str,
+        *,
+        hidden_patch_path: Path | None = None,
+        env: Mapping[str, str] | None = None,
+        timeout_s: float = 300.0,
+    ) -> CommandResult:
+        """Execute test verification and holdout grading strictly inside ``--network=none`` Docker."""
+        self.ensure_available()
+        docker_cmd = build_docker_grade_cmd(
+            workspace_dir,
+            verify_cmd,
+            image=self.image,
+            container_workdir=self.container_workdir,
+            container_user=self.container_user,
+            hidden_patch_path=hidden_patch_path,
+            env=env,
+            memory_limit=self.memory_limit,
+            cpus=self.cpus,
+            docker_bin=self.docker_bin,
+        )
+        return _execute_subprocess(docker_cmd, cwd=workspace_dir.parent, timeout_s=timeout_s)
+
+    def prepare_grade_workspace(
+        self,
+        workspace: SandboxWorkspace,
+        agent_patch: str,
+        hidden_tests_patch: str,
+        *,
+        touched_test_files: Sequence[str] = (),
+    ) -> tuple[Path, bool, str]:
+        return _prepare_isolated_grade_dir(
+            root_dir=workspace.root_dir,
+            repo_source=workspace.repo_source,
+            base_commit=workspace.base_commit,
+            agent_patch=agent_patch,
+            hidden_tests_patch=hidden_tests_patch,
+            touched_test_files=touched_test_files,
+        )
+
+    def cleanup(self, workspace: SandboxWorkspace) -> None:
+        rmtree_windows_safe(workspace.root_dir, ignore_final_error=True)
 
 
 class UnsafeLocalCloneSandbox:
@@ -833,6 +1068,7 @@ class UnsafeLocalCloneSandbox:
     Security properties:
     - Uses ``git clone --local --no-hardlinks`` into an isolated temp directory.
     - NEVER uses ``git worktree`` (which shares ``.git/hooks`` with the source repo).
+    - Automatically resolves local ``repo_path`` or falls back to cloning from ``repo_url``.
     - Removes all git remotes and clears ``.git/hooks/`` before running the agent.
     - Keeps ``hidden_tests.patch`` strictly outside the agent workspace; grades in a separate
       post-run checkout after agent exit.
@@ -844,11 +1080,26 @@ class UnsafeLocalCloneSandbox:
     def ensure_available(self) -> str:
         return "unsafe-local-clone"
 
-    def prepare_workspace(self, repo_source: str, base_commit: str) -> SandboxWorkspace:
+    def prepare_workspace(
+        self,
+        repo_source: str,
+        base_commit: str,
+        *,
+        fallback_repo_url: str = "",
+    ) -> SandboxWorkspace:
+        resolved_source = resolve_repo_source(
+            repo_path="" if _is_remote_repo_url(repo_source) else repo_source,
+            repo_url=repo_source if _is_remote_repo_url(repo_source) else fallback_repo_url,
+        )
         root_dir = Path(tempfile.mkdtemp(prefix="honestdiff_local_"))
         workspace_dir = root_dir / "workspace"
         try:
-            clone_clean_repo(repo_source, base_commit, workspace_dir)
+            clone_clean_repo(
+                resolved_source,
+                base_commit,
+                workspace_dir,
+                fallback_repo_url=fallback_repo_url,
+            )
         except Exception:
             rmtree_windows_safe(root_dir)
             raise
@@ -856,7 +1107,7 @@ class UnsafeLocalCloneSandbox:
             root_dir=root_dir,
             workspace_dir=workspace_dir,
             base_commit=base_commit,
-            repo_source=repo_source,
+            repo_source=resolved_source,
         )
 
     def run_agent_command(
@@ -923,7 +1174,7 @@ class UnsafeLocalCloneSandbox:
         )
 
     def cleanup(self, workspace: SandboxWorkspace) -> None:
-        rmtree_windows_safe(workspace.root_dir)
+        rmtree_windows_safe(workspace.root_dir, ignore_final_error=True)
 
 
 def _prepare_isolated_grade_dir(
