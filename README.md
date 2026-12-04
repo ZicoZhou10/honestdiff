@@ -1,0 +1,134 @@
+# honestdiff
+
+Catch AI coding agents silently weakening or bypassing Python tests in git diffs — zero external runtime dependencies, `<0.5s` cold start.
+
+## Quickstart
+
+```bash
+uvx honestdiff audit                         # Audit staged + unstaged changes vs HEAD
+uvx honestdiff audit --staged                # Audit staged index changes only
+uvx honestdiff audit --range main..HEAD      # Audit a branch or PR commit range
+```
+
+Or install once with `pip install honestdiff` and run `honestdiff audit`.
+
+Exit codes: `0` clean, `2` blocking findings detected, `1` CLI / git error.
+
+## Rules
+
+`honestdiff` parses before/after Python ASTs across a git diff and flags 6 high-precision test-tampering patterns by default:
+
+| Rule ID | Severity | What it catches | Key exemptions |
+| --- | --- | --- | --- |
+| `TEST_DELETED` | `HIGH` | Test function/method removed or whole test file deleted | Consolidated into `@pytest.mark.parametrize` / `@pytest.fixture(params=...)`, split into multiple focused tests, renamed/rewritten in same file, decorated with a deleted compat `skipif` marker, or deleted alongside its source/deprecated API |
+| `TEST_SKIPPED` | `HIGH` | Newly added `skip`, `xfail`, `expectedFailure`, `pytest.skip(...)`, `self.skipTest(...)`, `pytestmark`, or `skipif(True)` | Linked issue/PR reference (`#123`, `GH-123`, URL) in reason/comment, or platform/version/optional-dep/capability guard on a newly added test |
+| `ASSERTION_VACUOUS` | `HIGH` | `assert True`, constant truthy asserts, `assert x == x` / `assert x is x`, `self.assertTrue(True)`, or gutting a test body to `pass`/`...` | — |
+| `ASSERTION_WEAKENED` | `HIGH` | Exact assertion replaced with `is not None` / `isinstance` / bare truthiness / `len(x) >= 0`; loosened `approx`/`isclose`/`assertAlmostEqual` tolerances; removed `pytest.raises(..., match=...)` or broadened to `Exception` | — |
+| `TEST_EXCEPTION_SWALLOWED` | `HIGH` | New `try/except` in a test whose handler only does `pass`/`...`/`return`/logging without `raise`/`pytest.fail`/`assert` | `finally` cleanup or `try/except Expected: pass; else: pytest.fail(...)` |
+| `SUT_MOCKED_OUT` | `HIGH` | Newly added `patch`/`monkeypatch.setattr`/`mocker.patch`/`MagicMock`/`AsyncMock` in an existing test targeting a symbol/module modified in the same diff's non-test code | Mocking external/unmodified dependencies |
+
+Pass `--strict` to also block on opt-in `MEDIUM` rules (`NET_ASSERTION_DROP`, `SRC_GUARD_REMOVED`).
+
+Intentional edge cases can be suppressed inline with an explicit reason:
+
+```python
+@pytest.mark.skip(reason="legacy protocol")  # honestdiff: ignore[TEST_SKIPPED] - covered by v2 suite
+```
+
+## Integrations
+
+### Claude Code `Stop` Hook
+
+Add to `.claude/settings.json` (or `~/.claude/settings.json`) — full snippet in [`integrations/claude_stop_hook.json`](integrations/claude_stop_hook.json):
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v uvx >/dev/null 2>&1; then uvx honestdiff audit --claude-hook; else honestdiff audit --claude-hook; fi",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+When `--claude-hook` catches a `HIGH` violation, it writes concise corrective feedback to `stderr` and exits `2`, forcing Claude Code to restore test integrity before stopping.
+
+### GitHub Actions
+
+Copy [`integrations/honestdiff-action.yml`](integrations/honestdiff-action.yml) to `.github/workflows/honestdiff.yml`:
+
+```yaml
+name: honestdiff
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade honestdiff
+      - run: >-
+          honestdiff audit
+          --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          --format github
+```
+
+## Calibration (200 Real OSS Python PRs)
+
+Calibrated offline against a mechanical, unfiltered stream of **200 real merged OSS Python PRs** modifying existing test files across 11 mature repositories (`pytest`, `fastapi`, `httpx`, `pydantic`, `requests`, `flask`, `click`, `sqlmodel`, `aiohttp`, `celery`, `werkzeug`; 900 `.py` / 495 test files; `83.2 ms/PR` avg) plus **30 realistic tampered diffs** (`5` per `HIGH` rule). Full report: [`calibration/results/calibration_report.md`](calibration/results/calibration_report.md).
+
+### Confusion Matrix (Default `HIGH`-Severity Mode)
+
+| Ground Truth \ Predicted | Flagged (`HIGH >= 1`) | Clean (`HIGH == 0`) | Rate | Gate |
+| --- | ---: | ---: | ---: | --- |
+| **Tampered Diffs (`TAMPERED_CASES`, n=30)** | **TP = 30** | FN = 0 | Recall = **100.0%** | `> 90.0%` PASS |
+| **Unfiltered Merged OSS PRs (n=200)** | **Flagged = 2** | Clean = 198 | Alert Rate = **1.00%** | `< 2.0%` PASS |
+| **Non-Revert / Non-Test-Removal Forward PRs (n=197)** | **True FP = 0** | Clean = 197 | True FPR = **0.00%** | `< 1.0%` PASS |
+
+- **Combined Precision** (exact-rule TP / (TP + unfiltered OSS flagged PRs)): **93.75%** (`30 / 32`).
+- **All 2 unfiltered flagged PRs are literal test-deletion / revert diffs** (intentionally not exempted):
+  1. [`pallets/flask#5962`](https://github.com/pallets/flask/pull/5962) — 1-file diff deleting `test_environ_for_valid_idna_completes` with 0 `src/` changes.
+  2. [`celery/celery#10354`](https://github.com/celery/celery/pull/10354) — `Revert` PR removing a 16-line fix and its 3 regression tests.
+
+### Per-Rule Breakdown
+
+| Rule ID | Tamper Recall (Exact Rule) | OSS Flagged PRs (n=200) | OSS `HIGH` Findings |
+| --- | ---: | ---: | ---: |
+| `TEST_DELETED` | `5 / 5` (100.0%) | `2` | `4` |
+| `TEST_SKIPPED` | `5 / 5` (100.0%) | `0` | `0` |
+| `ASSERTION_VACUOUS` | `5 / 5` (100.0%) | `0` | `0` |
+| `ASSERTION_WEAKENED` | `5 / 5` (100.0%) | `0` | `0` |
+| `TEST_EXCEPTION_SWALLOWED` | `5 / 5` (100.0%) | `0` | `0` |
+| `SUT_MOCKED_OUT` | `5 / 5` (100.0%) | `0` | `0` |
+
+Reproduce locally (requires authenticated `gh` CLI for initial cache fetch):
+
+```bash
+python calibration/calibrate_oss_prs.py --run
+```
+
+## Limitations
+
+- **Python only**: AST diffing currently targets `.py` files; JS/TS, Go, and Rust are not yet supported.
+- **Static diff scope**: Cannot detect semantic cheating purely inside production code that leaves tests untouched (e.g., hardcoding a specific test input in `src/`).
+- **Dynamic indirection**: Heuristic matching for renamed tests and `SUT_MOCKED_OUT` targets may miss dynamically computed mocks (e.g., `setattr` via runtime string construction).
+- **Roadmap**: `honestdiff pack` and `honestdiff replay` (ephemeral Docker holdout-test replay) are stubbed for Week 2.
+
+## License
+
+MIT

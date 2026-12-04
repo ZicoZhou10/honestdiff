@@ -1,0 +1,3 @@
+calibration/results/** linguist-generated=true
+benchmarks/results/** linguist-generated=true
+*.html linguist-generated=true

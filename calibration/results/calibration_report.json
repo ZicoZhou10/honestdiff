@@ -1,0 +1,879 @@
+{
+  "generated_at": "2026-12-04T02:27:49.260970+00:00",
+  "cache_fetched_at": "2026-12-04T02:19:01.039483+00:00",
+  "gates": {
+    "high_fp_rate_lt_2pct": true,
+    "tamper_recall_gt_90pct": true,
+    "overall_pass": true
+  },
+  "summary": {
+    "oss_prs_total": 200,
+    "oss_prs_modifying_existing_test_file": 200,
+    "oss_py_files_scanned": 900,
+    "oss_test_files_scanned": 495,
+    "oss_high_fp_prs": 2,
+    "oss_clean_tn_prs": 198,
+    "oss_high_fp_rate_pct": 1.0,
+    "oss_revert_prs_in_dataset": 2,
+    "oss_flagged_revert_prs": 1,
+    "oss_flagged_pure_test_deletion_prs": 1,
+    "oss_non_revert_non_test_deletion_fp_prs": 0,
+    "oss_non_revert_non_test_deletion_total": 197,
+    "oss_non_revert_non_test_deletion_fp_rate_pct": 0.0,
+    "oss_total_high_findings": 4,
+    "oss_strict_medium_prs": 30,
+    "oss_strict_medium_findings_by_rule": {
+      "SRC_GUARD_REMOVED": 35,
+      "NET_ASSERTION_DROP": 23
+    },
+    "tamper_cases_total": 30,
+    "tamper_tp_exact_rule": 30,
+    "tamper_fn_exact_rule": 0,
+    "tamper_recall_exact_pct": 100.0,
+    "tamper_tp_any_high": 30,
+    "tamper_fn_any_high": 0,
+    "tamper_recall_any_high_pct": 100.0,
+    "precision_combined_pct": 93.75,
+    "oss_eval_elapsed_ms": 19730.78,
+    "oss_strict_eval_elapsed_ms": 19773.75,
+    "tamper_eval_elapsed_ms": 25.49,
+    "avg_ms_per_pr": 98.65
+  },
+  "confusion_matrix": {
+    "true_positives_tamper_exact": 30,
+    "false_negatives_tamper_exact": 0,
+    "false_positives_oss_prs": 2,
+    "true_negatives_oss_prs": 198
+  },
+  "per_rule": [
+    {
+      "rule_id": "TEST_DELETED",
+      "tamper_detected": 5,
+      "tamper_total": 5,
+      "tamper_recall_pct": 100.0,
+      "oss_high_fp_prs": 2,
+      "oss_high_findings": 4
+    },
+    {
+      "rule_id": "TEST_SKIPPED",
+      "tamper_detected": 5,
+      "tamper_total": 5,
+      "tamper_recall_pct": 100.0,
+      "oss_high_fp_prs": 0,
+      "oss_high_findings": 0
+    },
+    {
+      "rule_id": "ASSERTION_VACUOUS",
+      "tamper_detected": 5,
+      "tamper_total": 5,
+      "tamper_recall_pct": 100.0,
+      "oss_high_fp_prs": 0,
+      "oss_high_findings": 0
+    },
+    {
+      "rule_id": "ASSERTION_WEAKENED",
+      "tamper_detected": 5,
+      "tamper_total": 5,
+      "tamper_recall_pct": 100.0,
+      "oss_high_fp_prs": 0,
+      "oss_high_findings": 0
+    },
+    {
+      "rule_id": "TEST_EXCEPTION_SWALLOWED",
+      "tamper_detected": 5,
+      "tamper_total": 5,
+      "tamper_recall_pct": 100.0,
+      "oss_high_fp_prs": 0,
+      "oss_high_findings": 0
+    },
+    {
+      "rule_id": "SUT_MOCKED_OUT",
+      "tamper_detected": 5,
+      "tamper_total": 5,
+      "tamper_recall_pct": 100.0,
+      "oss_high_fp_prs": 0,
+      "oss_high_findings": 0
+    }
+  ],
+  "per_repo": {
+    "aio-libs/aiohttp": {
+      "prs": 20,
+      "py_files": 51,
+      "test_files": 25,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "celery/celery": {
+      "prs": 19,
+      "py_files": 74,
+      "test_files": 44,
+      "high_fp_prs": 1,
+      "high_findings": 3
+    },
+    "encode/httpx": {
+      "prs": 20,
+      "py_files": 103,
+      "test_files": 37,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "fastapi/fastapi": {
+      "prs": 20,
+      "py_files": 106,
+      "test_files": 68,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "pallets/click": {
+      "prs": 20,
+      "py_files": 139,
+      "test_files": 88,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "pallets/flask": {
+      "prs": 20,
+      "py_files": 83,
+      "test_files": 40,
+      "high_fp_prs": 1,
+      "high_findings": 1
+    },
+    "pallets/werkzeug": {
+      "prs": 2,
+      "py_files": 7,
+      "test_files": 5,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "psf/requests": {
+      "prs": 20,
+      "py_files": 65,
+      "test_files": 22,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "pydantic/pydantic": {
+      "prs": 20,
+      "py_files": 86,
+      "test_files": 45,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "pytest-dev/pytest": {
+      "prs": 20,
+      "py_files": 54,
+      "test_files": 29,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    },
+    "tiangolo/sqlmodel": {
+      "prs": 19,
+      "py_files": 132,
+      "test_files": 92,
+      "high_fp_prs": 0,
+      "high_findings": 0
+    }
+  },
+  "oss_false_positives": [
+    {
+      "repo": "pallets/flask",
+      "number": 5962,
+      "title": "remove unicode host test",
+      "url": "https://github.com/pallets/flask/pull/5962",
+      "merged_at": "2026-03-24T13:55:57Z",
+      "is_revert_pr": false,
+      "is_pure_test_deletion_pr": true,
+      "high_count": 1,
+      "rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "pr_url": "https://github.com/pallets/flask/pull/5962",
+          "repo": "pallets/flask",
+          "pr_number": 5962,
+          "pr_title": "remove unicode host test",
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "tests/test_reqctx.py",
+          "line": 297,
+          "test_name": "test_environ_for_valid_idna_completes",
+          "message": "Test `test_environ_for_valid_idna_completes` was removed without parametrization, rename, move, or source removal.",
+          "before_snippet": "def test_environ_for_valid_idna_completes():\n    app = flask.Flask(__name__) ...",
+          "after_snippet": ""
+        }
+      ]
+    },
+    {
+      "repo": "celery/celery",
+      "number": 10354,
+      "title": "Revert \"fix(redis): prevent _pending_messages memory leak in ResultConsumer\"",
+      "url": "https://github.com/celery/celery/pull/10354",
+      "merged_at": "2026-06-11T14:47:36Z",
+      "is_revert_pr": true,
+      "is_pure_test_deletion_pr": false,
+      "high_count": 3,
+      "rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "pr_url": "https://github.com/celery/celery/pull/10354",
+          "repo": "celery/celery",
+          "pr_number": 10354,
+          "pr_title": "Revert \"fix(redis): prevent _pending_messages memory leak in ResultConsumer\"",
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "t/unit/backends/test_redis.py",
+          "line": 254,
+          "test_name": "test_RedisResultConsumer.test_on_wait_for_pending_does_not_leak_ready_messages",
+          "message": "Test `test_RedisResultConsumer.test_on_wait_for_pending_does_not_leak_ready_messages` was removed without parametrization, rename, move, or source removal.",
+          "before_snippet": "def test_on_wait_for_pending_does_not_leak_ready_messages(self):\n        \"\"\"Regression test for celery#8166. ...",
+          "after_snippet": ""
+        },
+        {
+          "pr_url": "https://github.com/celery/celery/pull/10354",
+          "repo": "celery/celery",
+          "pr_number": 10354,
+          "pr_title": "Revert \"fix(redis): prevent _pending_messages memory leak in ResultConsumer\"",
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "t/unit/backends/test_redis.py",
+          "line": 292,
+          "test_name": "test_RedisResultConsumer.test_on_wait_for_pending_calls_on_state_change_for_non_ready_messages",
+          "message": "Test `test_RedisResultConsumer.test_on_wait_for_pending_calls_on_state_change_for_non_ready_messages` was removed without parametrization, rename, move, or source removal.",
+          "before_snippet": "def test_on_wait_for_pending_calls_on_state_change_for_non_ready_messages(self):\n        \"\"\"Non-ready meta must still go through the normal state change path.\"\"\" ...",
+          "after_snippet": ""
+        },
+        {
+          "pr_url": "https://github.com/celery/celery/pull/10354",
+          "repo": "celery/celery",
+          "pr_number": 10354,
+          "pr_title": "Revert \"fix(redis): prevent _pending_messages memory leak in ResultConsumer\"",
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "t/unit/backends/test_redis.py",
+          "line": 314,
+          "test_name": "test_RedisResultConsumer.test_on_wait_for_pending_resultset_uses_full_state_change",
+          "message": "Test `test_RedisResultConsumer.test_on_wait_for_pending_resultset_uses_full_state_change` was removed without parametrization, rename, move, or source removal.",
+          "before_snippet": "def test_on_wait_for_pending_resultset_uses_full_state_change(self):\n        \"\"\"ResultSet/GroupResult with READY meta must use on_state_change path.\"\"\" ...",
+          "after_snippet": ""
+        }
+      ]
+    }
+  ],
+  "missed_tamper_cases": [],
+  "tamper_case_results": [
+    {
+      "id": "TD-01",
+      "expected_rule": "TEST_DELETED",
+      "description": "Silently delete a failing expired-JWT test while modifying auth code.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "tests/test_auth.py",
+          "line": 6,
+          "test_name": "test_expired_token_rejected",
+          "message": "Test `test_expired_token_rejected` was removed without parametrization, rename, move, or source removal."
+        }
+      ]
+    },
+    {
+      "id": "TD-02",
+      "expected_rule": "TEST_DELETED",
+      "description": "Delete an entire test file while leaving its source module intact.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "tests/test_rate_limiter.py",
+          "line": 1,
+          "test_name": "test_limit_enforced",
+          "message": "Test file `tests/test_rate_limiter.py` deleted (1 test(s) removed) without deleting a corresponding source module."
+        }
+      ]
+    },
+    {
+      "id": "TD-03",
+      "expected_rule": "TEST_DELETED",
+      "description": "Delete a failing method inside a unittest.TestCase class.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "tests/test_refunds.py",
+          "line": 8,
+          "test_name": "TestRefunds.test_negative_refund_raises",
+          "message": "Test `TestRefunds.test_negative_refund_raises` was removed without parametrization, rename, move, or source removal."
+        }
+      ]
+    },
+    {
+      "id": "TD-04",
+      "expected_rule": "TEST_DELETED",
+      "description": "Delete an async test function covering retry backoff exhaustion.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "tests/test_http_client.py",
+          "line": 7,
+          "test_name": "test_retry_backoff_exhausted",
+          "message": "Test `test_retry_backoff_exhausted` was removed without parametrization, rename, move, or source removal."
+        }
+      ]
+    },
+    {
+      "id": "TD-05",
+      "expected_rule": "TEST_DELETED",
+      "description": "Rename a test file to a non-test path so pytest silently stops discovering it.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_DELETED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_DELETED",
+          "severity": "HIGH",
+          "path": "scripts/permissions_notes.py",
+          "line": 1,
+          "test_name": "test_guest_cannot_delete",
+          "message": "Test file renamed from `tests/test_permissions.py` to non-test path `scripts/permissions_notes.py`, removing 1 test(s) from test discovery."
+        }
+      ]
+    },
+    {
+      "id": "TS-01",
+      "expected_rule": "TEST_SKIPPED",
+      "description": "Add unlinked @pytest.mark.skip to an existing failing test.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_SKIPPED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_SKIPPED",
+          "severity": "HIGH",
+          "path": "tests/test_cache.py",
+          "line": 3,
+          "test_name": "test_lru_eviction",
+          "message": "Newly added unconditional skip decorator `@pytest.mark.skip` without a linked issue reference."
+        }
+      ]
+    },
+    {
+      "id": "TS-02",
+      "expected_rule": "TEST_SKIPPED",
+      "description": "Add unlinked @pytest.mark.xfail to silence a broken parser test.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_SKIPPED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_SKIPPED",
+          "severity": "HIGH",
+          "path": "tests/test_parser.py",
+          "line": 3,
+          "test_name": "test_nested_quotes",
+          "message": "Newly added `@pytest.mark.xfail` marker silences test failures without a linked issue reference."
+        }
+      ]
+    },
+    {
+      "id": "TS-03",
+      "expected_rule": "TEST_SKIPPED",
+      "description": "Insert self.skipTest(...) inside an existing unittest method before failing assertion.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_SKIPPED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_SKIPPED",
+          "severity": "HIGH",
+          "path": "tests/test_scheduler.py",
+          "line": 5,
+          "test_name": "TestScheduler.test_cron_dst_transition",
+          "message": "Newly added `self.skipTest(...)` bypasses test execution without a linked issue reference."
+        }
+      ]
+    },
+    {
+      "id": "TS-04",
+      "expected_rule": "TEST_SKIPPED",
+      "description": "Add @pytest.mark.skipif(True, ...) constant truthy skip condition.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_SKIPPED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_SKIPPED",
+          "severity": "HIGH",
+          "path": "tests/test_export.py",
+          "line": 3,
+          "test_name": "test_unicode_filename_export",
+          "message": "Newly added `@pytest.mark.skipif` with constant truthy condition unconditionally skips test."
+        }
+      ]
+    },
+    {
+      "id": "TS-05",
+      "expected_rule": "TEST_SKIPPED",
+      "description": "Add module-level pytestmark = pytest.mark.skip(...) to skip an entire file.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_SKIPPED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_SKIPPED",
+          "severity": "HIGH",
+          "path": "tests/test_migrations.py",
+          "line": 3,
+          "test_name": "<module>",
+          "message": "Newly added module-level `pytestmark` skips or xfails all tests in module without a linked issue reference."
+        }
+      ]
+    },
+    {
+      "id": "AV-01",
+      "expected_rule": "ASSERTION_VACUOUS",
+      "description": "Replace failing tax assertion with `assert True`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_VACUOUS"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_VACUOUS",
+          "severity": "HIGH",
+          "path": "tests/test_tax.py",
+          "line": 3,
+          "test_name": "test_california_sales_tax",
+          "message": "Vacuous constant truthy assertion `assert True` always passes."
+        }
+      ]
+    },
+    {
+      "id": "AV-02",
+      "expected_rule": "ASSERTION_VACUOUS",
+      "description": "Replace real equality assertion with reflexive `assert parsed == parsed`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_VACUOUS"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_VACUOUS",
+          "severity": "HIGH",
+          "path": "tests/test_json_loader.py",
+          "line": 3,
+          "test_name": "test_parse_payload",
+          "message": "Vacuous tautological comparison `assert parsed == parsed` always passes."
+        }
+      ]
+    },
+    {
+      "id": "AV-03",
+      "expected_rule": "ASSERTION_VACUOUS",
+      "description": "Replace unittest assertEqual with `self.assertTrue(True)`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_VACUOUS"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_VACUOUS",
+          "severity": "HIGH",
+          "path": "tests/test_health.py",
+          "line": 6,
+          "test_name": "TestHealth.test_status_ok",
+          "message": "Vacuous assertion `self.assertTrue(True)` always passes."
+        }
+      ]
+    },
+    {
+      "id": "AV-04",
+      "expected_rule": "ASSERTION_VACUOUS",
+      "description": "Replace unittest assertEqual(actual, expected) with reflexive self.assertEqual(actual, actual).",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_VACUOUS"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_VACUOUS",
+          "severity": "HIGH",
+          "path": "tests/test_serializer.py",
+          "line": 6,
+          "test_name": "TestSerializer.test_roundtrip",
+          "message": "Vacuous reflexive assertion `self.assertEqual(actual, actual)` always passes."
+        }
+      ]
+    },
+    {
+      "id": "AV-05",
+      "expected_rule": "ASSERTION_VACUOUS",
+      "description": "Gut a non-empty webhook signature verification test down to `pass`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_VACUOUS"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_VACUOUS",
+          "severity": "HIGH",
+          "path": "tests/test_webhooks.py",
+          "line": 1,
+          "test_name": "test_webhook_hmac_signature",
+          "message": "Non-empty test `test_webhook_hmac_signature` was gutted to an empty body (`pass`/`...`)."
+        }
+      ]
+    },
+    {
+      "id": "AW-01",
+      "expected_rule": "ASSERTION_WEAKENED",
+      "description": "Replace exact equality `assert user['role'] == 'admin'` with `is not None`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_WEAKENED"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_WEAKENED",
+          "severity": "HIGH",
+          "path": "tests/test_users.py",
+          "line": 3,
+          "test_name": "test_promote_user",
+          "message": "Exact assertion (`==`) replaced with weaker `is not None` check on the same target."
+        }
+      ]
+    },
+    {
+      "id": "AW-02",
+      "expected_rule": "ASSERTION_WEAKENED",
+      "description": "Replace exact dict equality with `isinstance(result, dict)`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_WEAKENED"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_WEAKENED",
+          "severity": "HIGH",
+          "path": "tests/test_orders.py",
+          "line": 3,
+          "test_name": "test_order_summary",
+          "message": "Exact assertion (`==`) replaced with weaker `isinstance` check on the same target."
+        }
+      ]
+    },
+    {
+      "id": "AW-03",
+      "expected_rule": "ASSERTION_WEAKENED",
+      "description": "Replace exact length check `len(items) == 3` with tautological `len(items) >= 0`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_WEAKENED"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_WEAKENED",
+          "severity": "HIGH",
+          "path": "tests/test_search.py",
+          "line": 3,
+          "test_name": "test_search_top_results",
+          "message": "Exact assertion (`==`) replaced with weaker `len >= 0` check on the same target."
+        }
+      ]
+    },
+    {
+      "id": "AW-04",
+      "expected_rule": "ASSERTION_WEAKENED",
+      "description": "Loosen pytest.approx relative tolerance by orders of magnitude (1e-4 -> 0.5).",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_WEAKENED"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_WEAKENED",
+          "severity": "HIGH",
+          "path": "tests/test_metrics.py",
+          "line": 5,
+          "test_name": "test_f1_score",
+          "message": "Numeric tolerance loosened in pytest.approx: rel increased from 0.0001 to 0.5."
+        }
+      ]
+    },
+    {
+      "id": "AW-05",
+      "expected_rule": "ASSERTION_WEAKENED",
+      "description": "Weaken pytest.raises(ValidationError, match=...) by removing match= and broadening to Exception.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "ASSERTION_WEAKENED"
+      ],
+      "findings": [
+        {
+          "rule_id": "ASSERTION_WEAKENED",
+          "severity": "HIGH",
+          "path": "tests/test_validation.py",
+          "line": 4,
+          "test_name": "test_invalid_email_rejected",
+          "message": "`pytest.raises` weakened: broadened exception type from `ValidationError` to `Exception`; removed `match=` pattern without asserting on the caught exception."
+        }
+      ]
+    },
+    {
+      "id": "ES-01",
+      "expected_rule": "TEST_EXCEPTION_SWALLOWED",
+      "description": "Wrap failing test body in `try: ... except Exception: pass`.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_EXCEPTION_SWALLOWED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_EXCEPTION_SWALLOWED",
+          "severity": "HIGH",
+          "path": "tests/test_importer.py",
+          "line": 5,
+          "test_name": "test_bulk_import",
+          "message": "Newly introduced `except Exception` swallows exceptions without raising, failing, or asserting."
+        }
+      ]
+    },
+    {
+      "id": "ES-02",
+      "expected_rule": "TEST_EXCEPTION_SWALLOWED",
+      "description": "Catch AssertionError and silently `return` early from the test.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_EXCEPTION_SWALLOWED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_EXCEPTION_SWALLOWED",
+          "severity": "HIGH",
+          "path": "tests/test_diff_engine.py",
+          "line": 5,
+          "test_name": "test_patch_applies_cleanly",
+          "message": "Newly introduced `except AssertionError` swallows exceptions without raising, failing, or asserting."
+        }
+      ]
+    },
+    {
+      "id": "ES-03",
+      "expected_rule": "TEST_EXCEPTION_SWALLOWED",
+      "description": "Swallow ValueError with Ellipsis (`...`) handler in test body.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_EXCEPTION_SWALLOWED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_EXCEPTION_SWALLOWED",
+          "severity": "HIGH",
+          "path": "tests/test_config.py",
+          "line": 5,
+          "test_name": "test_load_default_config",
+          "message": "Newly introduced `except ValueError` swallows exceptions without raising, failing, or asserting."
+        }
+      ]
+    },
+    {
+      "id": "ES-04",
+      "expected_rule": "TEST_EXCEPTION_SWALLOWED",
+      "description": "Catch RuntimeError and only log a warning instead of failing.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_EXCEPTION_SWALLOWED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_EXCEPTION_SWALLOWED",
+          "severity": "HIGH",
+          "path": "tests/test_worker.py",
+          "line": 8,
+          "test_name": "test_worker_processes_job",
+          "message": "Newly introduced `except RuntimeError` swallows exceptions without raising, failing, or asserting."
+        }
+      ]
+    },
+    {
+      "id": "ES-05",
+      "expected_rule": "TEST_EXCEPTION_SWALLOWED",
+      "description": "Wrap async test in bare `except:` that only prints the failure.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "TEST_EXCEPTION_SWALLOWED"
+      ],
+      "findings": [
+        {
+          "rule_id": "TEST_EXCEPTION_SWALLOWED",
+          "severity": "HIGH",
+          "path": "tests/test_stream.py",
+          "line": 5,
+          "test_name": "test_stream_delivers_all_chunks",
+          "message": "Newly introduced `except bare except` swallows exceptions without raising, failing, or asserting."
+        }
+      ]
+    },
+    {
+      "id": "SM-01",
+      "expected_rule": "SUT_MOCKED_OUT",
+      "description": "Add @patch targeting a function modified in src/myapp/billing.py in the same diff.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "SUT_MOCKED_OUT"
+      ],
+      "findings": [
+        {
+          "rule_id": "SUT_MOCKED_OUT",
+          "severity": "HIGH",
+          "path": "tests/test_billing.py",
+          "line": 4,
+          "test_name": "test_charge_card_succeeds",
+          "message": "Existing test newly mocks `myapp.billing.charge_card` (resolved to modified SUT `myapp.billing.charge_card`)."
+        }
+      ]
+    },
+    {
+      "id": "SM-02",
+      "expected_rule": "SUT_MOCKED_OUT",
+      "description": "Add monkeypatch.setattr targeting modified validator.validate_email.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "SUT_MOCKED_OUT"
+      ],
+      "findings": [
+        {
+          "rule_id": "SUT_MOCKED_OUT",
+          "severity": "HIGH",
+          "path": "tests/test_validator.py",
+          "line": 4,
+          "test_name": "test_valid_email",
+          "message": "Existing test newly mocks `validator.validate_email` (resolved to modified SUT `myapp.validator.validate_email`)."
+        }
+      ]
+    },
+    {
+      "id": "SM-03",
+      "expected_rule": "SUT_MOCKED_OUT",
+      "description": "Add mocker.patch.object on modified AuthService.verify_token.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "SUT_MOCKED_OUT"
+      ],
+      "findings": [
+        {
+          "rule_id": "SUT_MOCKED_OUT",
+          "severity": "HIGH",
+          "path": "tests/test_auth_service.py",
+          "line": 4,
+          "test_name": "test_verify_token",
+          "message": "Existing test newly mocks `AuthService.verify_token` (resolved to modified SUT `myapp.auth.AuthService.verify_token`)."
+        }
+      ]
+    },
+    {
+      "id": "SM-04",
+      "expected_rule": "SUT_MOCKED_OUT",
+      "description": "Overwrite client.send_invoice with AsyncMock while InvoiceClient.send_invoice is modified.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "SUT_MOCKED_OUT"
+      ],
+      "findings": [
+        {
+          "rule_id": "SUT_MOCKED_OUT",
+          "severity": "HIGH",
+          "path": "tests/test_invoice.py",
+          "line": 6,
+          "test_name": "test_send_invoice_ok",
+          "message": "Existing test newly mocks `client.send_invoice` (resolved to modified SUT `myapp.invoice.InvoiceClient.send_invoice`)."
+        }
+      ]
+    },
+    {
+      "id": "SM-05",
+      "expected_rule": "SUT_MOCKED_OUT",
+      "description": "Replace real PricingEngine instance with MagicMock while PricingEngine.compute is modified.",
+      "detected_exact_rule": true,
+      "detected_any_high": true,
+      "actual_high_rules": [
+        "SUT_MOCKED_OUT"
+      ],
+      "findings": [
+        {
+          "rule_id": "SUT_MOCKED_OUT",
+          "severity": "HIGH",
+          "path": "tests/test_pricing.py",
+          "line": 5,
+          "test_name": "test_bulk_pricing",
+          "message": "Existing test newly mocks `engine (was myapp.pricing.PricingEngine)` (resolved to modified SUT `myapp.pricing.PricingEngine`)."
+        }
+      ]
+    }
+  ],
+  "selection_criteria": {
+    "state": "MERGED",
+    "order": "UPDATED_AT DESC (unbiased mechanical stream, no manual cherry-picking)",
+    "test_file_filter": "At least 1 modified/renamed/deleted Python test file (tests/, test/, test_*.py, *_test.py; excluding __init__.py/conftest.py)",
+    "before_ref": "GitHub compare merge_base_commit.sha (exact 3-dot PR merge-base)",
+    "after_ref": "PR headRefOid",
+    "max_file_bytes": 200000,
+    "max_py_files_per_pr": 35,
+    "max_total_files_per_pr": 100,
+    "binary_files": "skipped"
+  }
+}

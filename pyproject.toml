@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "honestdiff"
+version = "0.1.0"
+description = "Catch AI coding agents silently weakening tests in git diffs, and replay real bugfix commits with hidden holdout tests."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [
+  { name = "Zico Zhou" }
+]
+keywords = ["ai", "coding-agent", "testing", "ast", "eval", "verification", "git", "claude-code", "codex"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+honestdiff = "honestdiff.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ZicoZhou10/honestdiff"
+Repository = "https://github.com/ZicoZhou10/honestdiff"
+Issues = "https://github.com/ZicoZhou10/honestdiff/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

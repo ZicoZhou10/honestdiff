@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v uvx >/dev/null 2>&1; then uvx honestdiff audit --claude-hook; else honestdiff audit --claude-hook; fi",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
