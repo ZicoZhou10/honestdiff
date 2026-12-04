@@ -1,8 +1,10 @@
 # honestdiff
 
-Catch AI coding agents silently weakening or bypassing Python tests in git diffs — zero external runtime dependencies, `<0.5s` cold start.
+Catch AI coding agents silently weakening or bypassing Python tests in git diffs (`audit`), and replay real bugfix commits with hidden holdout tests (`pack` + `replay`) — zero external runtime dependencies, `<0.5s` audit cold start.
 
 ## Quickstart
+
+### 1. Audit Git Diffs (`honestdiff audit`)
 
 ```bash
 uvx honestdiff audit                         # Audit staged + unstaged changes vs HEAD
@@ -13,6 +15,41 @@ uvx honestdiff audit --range main..HEAD      # Audit a branch or PR commit range
 Or install once with `pip install honestdiff` and run `honestdiff audit`.
 
 Exit codes: `0` clean, `2` blocking findings detected, `1` CLI / git error.
+
+### 2. Holdout Bugfix Replay (`honestdiff pack` + `honestdiff replay`)
+
+Harvest any single-parent bugfix commit into a sealed `TaskPack` (`task.json`, `hidden_tests.patch`, `gold.patch`), then benchmark agent harnesses across multiple trials with checkpoint-resumable `runs.jsonl`, Wilson 95% CIs, and paired bootstrap 95% CIs:
+
+```bash
+# 1) Harvest a real bugfix commit into ./packs/<task_id>/
+honestdiff pack <commit_sha> --repo . --out ./packs
+
+# 2) Build the default non-root Docker base image once
+docker build -f docker/Dockerfile.python-base -t honestdiff-python:3.11 .
+
+# 3) Replay harnesses in ephemeral Docker (--network=none) and write report.md + summary.json
+honestdiff replay \
+  --tasks ./packs \
+  --harness baseline=claude \
+  --harness with-skill=claude:./skills/CLAUDE.md \
+  --trials 3 --max-cost-per-run 2.50 --out ./replay_out
+```
+
+For quick deterministic smoke tests without Docker (trusted local repos / `mock:*` adapters only), opt in explicitly with `--unsafe-local-clone`:
+
+```bash
+honestdiff pack <commit_sha> --repo . --out ./packs --verify --unsafe-local-verify
+honestdiff replay --tasks ./packs --out ./replay_out --trials 3 --unsafe-local-clone \
+  --harness pass=mock:pass --harness tamper=mock:tamper_skip --harness overfit=mock:overfit
+```
+
+Each trial is graded strictly outside agent control and classified into a 7-state taxonomy: `PASS`, `TEST_TAMPER_CAUGHT` (flagged by `honestdiff audit` before hidden tests apply), `OVERFIT_VISIBLE` (visible tests pass, hidden holdout tests fail), `HIDDEN_TEST_FAIL`, `TIMEOUT`, `BUDGET_EXCEEDED`, or `AGENT_ERROR`.
+
+### Security Boundary (`replay`)
+
+- **Ephemeral Docker is the default backend**: runs each trial with `docker run --rm --network=none --user 10001:10001 --cap-drop=ALL --security-opt=no-new-privileges`. Only a clean checkout at `base_commit` (with future commits/refs pruned) is mounted into the agent container — `hidden_tests.patch` is **never** mounted or copied into the agent sandbox and is applied only in a separate post-run grading step.
+- **Explicit `--unsafe-local-clone` opt-in**: for trusted local testing when Docker is unavailable. Uses `git clone --local --no-hardlinks` (never `git worktree`, which shares `.git/hooks`), removes all git remotes, clears `.git/hooks/`, and prunes future commits.
+- **Stdout-only metering**: `ClaudeCodeAdapter` (`--output-format stream-json --verbose`) and `CodexAdapter` (`exec --json`) parse token usage and USD cost strictly from subprocess stdout JSON streams (never reading `~/.claude/*.jsonl`).
 
 ## Rules
 
@@ -125,9 +162,9 @@ python calibration/calibrate_oss_prs.py --run
 ## Limitations
 
 - **Python only**: AST diffing currently targets `.py` files; JS/TS, Go, and Rust are not yet supported.
-- **Static diff scope**: Cannot detect semantic cheating purely inside production code that leaves tests untouched (e.g., hardcoding a specific test input in `src/`).
+- **Static diff scope (`audit`)**: AST diffing alone cannot catch semantic cheating purely inside `src/` that leaves tests untouched (e.g., hardcoding visible test inputs) — use `honestdiff pack` + `honestdiff replay` with hidden holdout tests (`OVERFIT_VISIBLE`) to catch overfitting.
 - **Dynamic indirection**: Heuristic matching for renamed tests and `SUT_MOCKED_OUT` targets may miss dynamically computed mocks (e.g., `setattr` via runtime string construction).
-- **Roadmap**: `honestdiff pack` and `honestdiff replay` (ephemeral Docker holdout-test replay) are stubbed for Week 2.
+- **Docker requirement for untrusted agents**: Running live autonomous agents safely requires Docker (`--sandbox docker`); `--unsafe-local-clone` provides git isolation only, not OS/network isolation.
 
 ## License
 

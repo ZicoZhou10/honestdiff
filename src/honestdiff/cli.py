@@ -164,13 +164,148 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Glob pattern of repo-relative paths to exclude (repeatable).",
     )
 
-    subparsers.add_parser(
+    pack_parser = subparsers.add_parser(
         "pack",
-        help="Build a sealed bugfix benchmark pack with hidden holdout tests (Week 2).",
+        help="Harvest a bugfix commit into a sealed TaskPack with hidden holdout tests.",
     )
-    subparsers.add_parser(
+    pack_parser.add_argument(
+        "commit_sha",
+        help="Git commit SHA (or ref) of the single-parent bugfix commit to harvest.",
+    )
+    pack_parser.add_argument(
+        "--repo",
+        default=".",
+        help="Path to the source git repository (default: current working directory).",
+    )
+    pack_parser.add_argument(
+        "--out",
+        default="packs",
+        metavar="DIR",
+        help="Output directory where <task_id>/ will be created (default: ./packs).",
+    )
+    pack_parser.add_argument(
+        "--prompt",
+        default=None,
+        help="Override the auto-generated agent prompt (default: commit subject + sanitized body).",
+    )
+    pack_parser.add_argument(
+        "--verify-cmd",
+        dest="verify_cmd",
+        default=None,
+        metavar="CMD",
+        help="Override the default test verification command.",
+    )
+    pack_parser.add_argument(
+        "--task-id",
+        dest="task_id",
+        default=None,
+        metavar="ID",
+        help="Explicit task_id directory name (default: <repo>-<short_sha>).",
+    )
+    pack_parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Verify fail-to-pass (hidden tests fail on base_commit and pass after gold.patch).",
+    )
+    pack_parser.add_argument(
+        "--unsafe-local-verify",
+        dest="unsafe_local_verify",
+        action="store_true",
+        help=(
+            "Explicitly allow running --verify on the local host inside an isolated "
+            "git clone (no container/network isolation)."
+        ),
+    )
+
+    replay_parser = subparsers.add_parser(
         "replay",
-        help="Replay an agent on a sealed bugfix pack in ephemeral Docker (Week 2).",
+        help="Replay coding agent harnesses on TaskPacks and score against hidden holdout tests.",
+    )
+    replay_parser.add_argument(
+        "--tasks",
+        action="append",
+        required=True,
+        metavar="PATH",
+        help="Path to a task.json, TaskPack directory, or parent directory of packs (repeatable).",
+    )
+    replay_parser.add_argument(
+        "--harness",
+        action="append",
+        required=True,
+        metavar="NAME=SPEC[:SKILL_PATH]",
+        help=(
+            "Agent harness to evaluate (repeatable), e.g. 'base=claude', "
+            "'skill=claude:CLAUDE.md', or 'pass=mock:pass'."
+        ),
+    )
+    replay_parser.add_argument(
+        "--out",
+        default="replay_out",
+        metavar="DIR",
+        help="Output directory for runs.jsonl, summary.json, and report.md (default: ./replay_out).",
+    )
+    replay_parser.add_argument(
+        "--trials",
+        type=int,
+        default=3,
+        help="Number of trials per (task, harness) pair (default: 3).",
+    )
+    replay_parser.add_argument(
+        "--sandbox",
+        choices=("docker", "unsafe-local-clone"),
+        default=None,
+        help="Sandbox backend (default: docker; ephemeral --rm --network=none non-root container).",
+    )
+    replay_parser.add_argument(
+        "--unsafe-local-clone",
+        dest="unsafe_local_clone",
+        action="store_true",
+        help=(
+            "Shorthand for --sandbox unsafe-local-clone. Runs locally in an isolated "
+            "git clone without container/network isolation (trusted repos/mock runs only)."
+        ),
+    )
+    replay_parser.add_argument(
+        "--max-cost-per-run",
+        dest="max_cost_per_run",
+        type=float,
+        default=2.50,
+        metavar="USD",
+        help="Per-trial cost cap in USD (default: 2.50).",
+    )
+    replay_parser.add_argument(
+        "--max-total-cost",
+        dest="max_total_cost",
+        type=float,
+        default=None,
+        metavar="USD",
+        help="Optional cumulative replay budget cap in USD across all trials.",
+    )
+    replay_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=300.0,
+        metavar="SECONDS",
+        help="Per-trial execution and grading timeout in seconds (default: 300).",
+    )
+    replay_parser.add_argument(
+        "--no-resume",
+        dest="no_resume",
+        action="store_true",
+        help="Discard existing runs.jsonl checkpoint and re-run all trials from scratch.",
+    )
+    replay_parser.add_argument(
+        "--baseline",
+        default=None,
+        metavar="HARNESS",
+        help="Baseline harness name for paired bootstrap 95% CI comparisons (default: first harness).",
+    )
+    replay_parser.add_argument(
+        "--docker-image",
+        dest="docker_image",
+        default=None,
+        metavar="IMAGE",
+        help="Docker image for --sandbox docker (default: honestdiff-python:3.11).",
     )
     return parser
 
@@ -225,24 +360,83 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return report.exit_code
 
 
-def _cmd_pack() -> int:
-    _safe_write(
-        sys.stdout,
-        (
-            "honestdiff pack (roadmap — Week 2): not yet implemented.\n"
-            "Will package real bugfix commits with hidden holdout test suites for reproducible agent evaluation.\n"
-        ),
-    )
+def _cmd_pack(args: argparse.Namespace) -> int:
+    from honestdiff.packer import PackError, pack_commit
+
+    try:
+        pack, pack_dir = pack_commit(
+            repo_path=args.repo,
+            commit_sha=args.commit_sha,
+            out_dir=args.out,
+            prompt=args.prompt,
+            verify_cmd=args.verify_cmd,
+            task_id=args.task_id,
+            verify_fail_to_pass=args.verify,
+            unsafe_local_verify=args.unsafe_local_verify,
+        )
+    except (PackError, ValueError, OSError) as exc:
+        _safe_write(sys.stderr, f"honestdiff pack error: {exc}\n")
+        return 1
+
+    verified = bool(pack.metadata.get("verified_fail_to_pass"))
+    summary_lines = [
+        f"honestdiff pack: created {pack.task_id}",
+        f"  path:            {pack_dir}",
+        f"  base_commit:     {pack.base_commit[:12]}",
+        f"  commit_sha:      {pack.commit_sha[:12]}",
+        f"  test_files:      {len(pack.touched_test_files)} ({', '.join(pack.touched_test_files)})",
+        f"  src_files:       {len(pack.touched_src_files)} ({', '.join(pack.touched_src_files)})",
+        f"  verify_cmd:      {pack.verify_cmd}",
+        f"  fail_to_pass:    {'verified' if verified else 'unverified'}",
+    ]
+    _safe_write(sys.stdout, "\n".join(summary_lines) + "\n")
     return 0
 
 
-def _cmd_replay() -> int:
+def _cmd_replay(args: argparse.Namespace) -> int:
+    from honestdiff.replay import parse_harness_spec, run_replay
+    from honestdiff.sandbox import DEFAULT_DOCKER_IMAGE, SandboxError
+    from honestdiff.stats import format_replay_markdown
+
+    if args.unsafe_local_clone and args.sandbox == "docker":
+        _safe_write(
+            sys.stderr,
+            "honestdiff replay error: cannot combine --sandbox docker with --unsafe-local-clone.\n",
+        )
+        return 1
+
+    sandbox_mode = "unsafe-local-clone" if args.unsafe_local_clone else (args.sandbox or "docker")
+
+    try:
+        harnesses = [parse_harness_spec(raw) for raw in args.harness]
+    except ValueError as exc:
+        _safe_write(sys.stderr, f"honestdiff replay error: {exc}\n")
+        return 1
+
+    try:
+        summary = run_replay(
+            task_packs=args.tasks,
+            harnesses=harnesses,
+            out_dir=args.out,
+            trials=args.trials,
+            sandbox_mode=sandbox_mode,
+            max_cost_per_run=args.max_cost_per_run,
+            max_total_cost=args.max_total_cost,
+            timeout_s=args.timeout,
+            resume=not args.no_resume,
+            baseline_harness=args.baseline,
+            docker_image=args.docker_image or DEFAULT_DOCKER_IMAGE,
+        )
+    except (SandboxError, ValueError, FileNotFoundError, OSError) as exc:
+        _safe_write(sys.stderr, f"honestdiff replay error: {exc}\n")
+        return 1
+
+    out_path = Path(args.out)
+    markdown = format_replay_markdown(summary).rstrip("\n")
+    _safe_write(sys.stdout, markdown + "\n\n")
     _safe_write(
         sys.stdout,
-        (
-            "honestdiff replay (roadmap — Week 2): not yet implemented.\n"
-            "Will replay coding agents against sealed bugfix packs inside ephemeral Docker (--network=none).\n"
-        ),
+        f"Artifacts written to {out_path} (runs.jsonl, summary.json, report.md)\n",
     )
     return 0
 
@@ -254,9 +448,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "audit":
         return _cmd_audit(args)
     if args.command == "pack":
-        return _cmd_pack()
+        return _cmd_pack(args)
     if args.command == "replay":
-        return _cmd_replay()
+        return _cmd_replay(args)
 
     parser.print_help()
     return 0

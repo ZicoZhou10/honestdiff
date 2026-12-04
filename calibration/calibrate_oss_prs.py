@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""100 real OSS Python PR calibration harness for honestdiff.
+"""200 real OSS Python PR calibration harness for honestdiff.
 
-Fetches and caches 100 real merged Python PRs that modify Python test files
+Fetches and caches 200 real merged Python PRs that modify Python test files
 across diverse mature OSS repositories using `gh api` (Python 3.11+ stdlib only),
 then evaluates `honestdiff.ast_rules.audit_file_snapshots` against:
-  1. 100 real merged OSS PRs  -> Gate: HIGH-alert False-Positive Rate < 2.0% (<= 1/100)
+  1. 200 real merged OSS PRs  -> Gate: HIGH-alert Rate < 2.0% (< 4/200)
   2. 30 TAMPERED_CASES        -> Gate: Tamper Recall > 90.0% (>= 28/30, exact rule)
 
 Usage:
   python calibration/calibrate_oss_prs.py --fetch
   python calibration/calibrate_oss_prs.py --run
-  python calibration/calibrate_oss_prs.py           # auto-fetch if <100 cached, then --run
+  python calibration/calibrate_oss_prs.py           # auto-fetch if <200 cached, then --run
 """
 
 from __future__ import annotations

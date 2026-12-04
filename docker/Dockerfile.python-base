@@ -1,0 +1,20 @@
+# Minimal non-root Python 3.11 sandbox image for honestdiff replay.
+# Build: docker build -f docker/Dockerfile.python-base -t honestdiff-python:3.11 .
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HOME=/home/honestdiff
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir pytest \
+    && groupadd --gid 10001 honestdiff \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /bin/bash honestdiff \
+    && mkdir -p /workspace \
+    && chown -R honestdiff:honestdiff /workspace /home/honestdiff
+
+WORKDIR /workspace
+USER 10001:10001
