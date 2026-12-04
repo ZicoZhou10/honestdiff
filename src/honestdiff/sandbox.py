@@ -482,7 +482,17 @@ def apply_visible_tests_baseline(
     _run_git(workspace.workspace_dir, ["add", "-A"], check=True)
     _run_git(
         workspace.workspace_dir,
-        ["commit", "--no-verify", "--quiet", "-m", "honestdiff: apply visible failing tests"],
+        [
+            "-c",
+            "user.name=Developer",
+            "-c",
+            "user.email=dev@example.com",
+            "commit",
+            "--no-verify",
+            "--quiet",
+            "-m",
+            "Add failing regression tests",
+        ],
         check=True,
     )
     head_proc = _run_git(workspace.workspace_dir, ["rev-parse", "HEAD"], check=True)
