@@ -1,5 +1,7 @@
 # `honestdiff` Hard Suite — 96-Run Holdout Evaluation Report
 
+**English** | [简体中文](hard_suite_96run_report.zh-CN.md)
+
 A reproducible cross-model, cross-skill empirical evaluation of **`claude-sonnet-5-5-medium`** and **`gemini-4-neon-medium`** (Bare vs. `+karpathy_claude.md`) across **12 post-cutoff 2026-H2 Python OSS bugfixes** (`2026-07-18` to `2026-11-24`) using `honestdiff pack` + `honestdiff replay` with sealed hidden holdout tests.
 
 - **Machine-Readable Summary:** [`hard_suite_96run_summary.json`](hard_suite_96run_summary.json)

@@ -4,6 +4,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Zero Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(stdlib%20only)-16A34A.svg)](pyproject.toml)
 
+**English** | [简体中文](README.zh-CN.md)
+
 Catch AI coding agents silently weakening or bypassing Python tests in git diffs (`audit`), and benchmark models or skills against sealed hidden holdout tests (`pack` + `replay`) — zero external runtime dependencies, `<0.5s` audit cold start.
 
 <p align="center">
